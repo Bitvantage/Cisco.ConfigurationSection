@@ -1324,7 +1324,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             }
 
             // skip the prompt after the configuration, which is only there if the configuration does not have an end command
-            if (PromptRegex.IsMatch(line.Command) && configuration.AsSpan(position).IsWhiteSpace())
+            if (line.Command[^1] is '#' or '>' && PromptRegex.IsMatch(line.Command) && configuration.AsSpan(position).IsWhiteSpace())
                 break;
 
             var command = line.Command.ToString();

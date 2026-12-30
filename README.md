@@ -269,8 +269,8 @@ Console.WriteLine(comparison.Differences());
 ```
   interface GigabitEthernet0/1
 <  description Spare
->  description Uplink to Core Switch
 <  shutdown
+>  description Uplink to Core Switch
 ```
 
 ### Generating a Patch
