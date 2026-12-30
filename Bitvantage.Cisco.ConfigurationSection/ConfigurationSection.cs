@@ -916,21 +916,41 @@ public class ConfigurationSection : IList<ConfigurationSection>
         return sectionClones.FirstOrDefault() ?? parent._children.Last();
     }
 
+    /// <summary>
+    ///     Replaces this section with a new command. The children of this section are removed.
+    ///     Use <see cref="Replace(string, bool)" /> to keep the children, such as when an interface is renamed.
+    /// </summary>
+    /// <returns>The section that was inserted</returns>
     public ConfigurationSection Replace(string line)
     {
         return Replace(line, AdditionalIndention, false);
     }
 
+    /// <summary>
+    ///     Replaces this section with a new command
+    /// </summary>
+    /// <param name="keepChildren">True to copy the children of this section to the new section, false to remove them</param>
+    /// <returns>The section that was inserted</returns>
     public ConfigurationSection Replace(string line, bool keepChildren)
     {
         return Replace(line, AdditionalIndention, keepChildren);
     }
 
+    /// <summary>
+    ///     Replaces this section with a new command. The children of this section are removed.
+    ///     Use <see cref="Replace(string, bool)" /> to keep the children, such as when an interface is renamed.
+    /// </summary>
+    /// <returns>The section that was inserted</returns>
     public ConfigurationSection Replace(string line, int additionalIndention)
     {
         return Replace(line, additionalIndention, false);
     }
 
+    /// <summary>
+    ///     Replaces this section with a new command
+    /// </summary>
+    /// <param name="keepChildren">True to copy the children of this section to the new section, false to remove them</param>
+    /// <returns>The section that was inserted</returns>
     public ConfigurationSection Replace(string line, int additionalIndention, bool keepChildren)
     {
         if (Parent == null)

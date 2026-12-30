@@ -83,6 +83,11 @@ var configuration = ConfigurationSection.Parse("""
 configuration["interface GigabitEthernet0/2"]["ip address 192.168.1.2 255.255.255.0"].Replace("ip address 192.168.100.2 255.255.255.0");
 ```
 
+The children of the replaced node are removed unless keepChildren is set. For example to rename an interface and keep its configuration:
+```csharp
+configuration["interface GigabitEthernet0/2"].Replace("interface GigabitEthernet0/3", keepChildren: true);
+```
+
 ## Adding a Node
 ```csharp
 var configuration = ConfigurationSection.Parse("""

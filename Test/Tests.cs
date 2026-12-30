@@ -2098,4 +2098,13 @@ public class Tests
 
         Assert.That(document.ToJsonString(), Is.EqualTo("""{"configuration":[{"a":["a.1"]},"b"]}"""));
     }
+
+    [Test]
+    public void Replace05()
+    {
+        var configuration = ConfigurationSection.Parse("interface Gi0/1\n speed 100\ninterface Gi0/2\n speed 100\n");
+
+        Assert.That(configuration["interface Gi0/1"].Replace("interface Gi0/3").Count, Is.EqualTo(0));
+        Assert.That(configuration["interface Gi0/2"].Replace("interface Gi0/4", keepChildren: true).Count, Is.EqualTo(1));
+    }
 }
