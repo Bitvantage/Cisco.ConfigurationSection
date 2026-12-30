@@ -1192,7 +1192,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         while (parents.TryDequeue(out var parent))
         {
             var sourceSections = GetCommands(parent.Source).ToList();
-            var matchingSections = FindMatchingSections(sourceSections, parent.Destination);
+            var matchingSections = FindMatchingSections(parent.Source, sourceSections, parent.Destination);
 
             ConfigurationSection? previousSection = null;
             var previousGroupSections = new Dictionary<string, ConfigurationSection>();
@@ -1201,7 +1201,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
             {
                 var sourceSection = sourceSections[sourceIndex];
                 var destinationSection = matchingSections[sourceIndex];
-                var group = OrderedCommands.GetGroup(sourceSection);
+                var group = OrderedCommands.GetGroup(parent.Source, sourceSection.Command);
 
                 if (destinationSection != null)
                     matchTypes[destinationSection] = SectionMembership.First | SectionMembership.Second;
@@ -1211,7 +1211,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
                     // when the order matters, that is the section that it follows in its group, or the start of the group if it is the first one
                     if (group != null && previousGroupSections.TryGetValue(group, out var previousGroupSection))
                         destinationSection = previousGroupSection.AddAfterSelf(sourceSection.Line!);
-                    else if (group != null && parent.Destination._children.Find(item => OrderedCommands.GetGroup(item) == group) is { } firstGroupSection)
+                    else if (group != null && parent.Destination._children.Find(item => OrderedCommands.GetGroup(parent.Source, item.Command) == group) is { } firstGroupSection)
                         destinationSection = firstGroupSection.AddBeforeSelf(sourceSection.Line!);
                     else if (previousSection != null)
                         destinationSection = previousSection.AddAfterSelf(sourceSection.Line!);
@@ -1241,7 +1241,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     ///     Finds the child of the destination that matches each of the source sections
     /// </summary>
     /// <returns>The matching section for each source section, or null if there is not one</returns>
-    private static ConfigurationSection?[] FindMatchingSections(List<ConfigurationSection> sourceSections, ConfigurationSection destination)
+    private static ConfigurationSection?[] FindMatchingSections(ConfigurationSection source, List<ConfigurationSection> sourceSections, ConfigurationSection destination)
     {
         var matchingIndexes = new int[sourceSections.Count];
         var matchedIndexes = new HashSet<int>();
@@ -1263,7 +1263,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         // when the order matters, a section that moved is not a match
         var orderedGroups = Enumerable.Range(0, sourceSections.Count)
             .Where(sourceIndex => matchingIndexes[sourceIndex] >= 0)
-            .GroupBy(sourceIndex => OrderedCommands.GetGroup(sourceSections[sourceIndex]))
+            .GroupBy(sourceIndex => OrderedCommands.GetGroup(source, sourceSections[sourceIndex].Command))
             .Where(group => group.Key != null);
 
         foreach (var group in orderedGroups)

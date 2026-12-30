@@ -2348,4 +2348,15 @@ public class Tests
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "hostname x", "banner motd ^", "group-policy TEST", "end" }));
         Assert.That(configuration["group-policy TEST"].Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd ^", "end", "^" }));
     }
+
+    [Test(Description = "Two access lists can be compared directly")]
+    public void CompareOrder04()
+    {
+        var first = ConfigurationSection.Parse("ip access-list extended A\n permit ip any any\n");
+        var second = ConfigurationSection.Parse("ip access-list extended B\n deny tcp any any\n permit ip any any\n");
+
+        var merged = ConfigurationSection.Compare(first["ip access-list extended A"], second["ip access-list extended B"]).Merged;
+
+        Assert.That(merged.ToString(), Is.EqualTo("> deny tcp any any\n  permit ip any any\n".Replace("\n", Environment.NewLine)));
+    }
 }

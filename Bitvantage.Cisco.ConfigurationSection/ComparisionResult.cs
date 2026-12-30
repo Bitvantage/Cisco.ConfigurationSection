@@ -93,7 +93,7 @@ namespace Bitvantage.Cisco
                     continue;
 
                 // removing one entry removes all of them
-                var group = OrderedCommands.GetGroup(section);
+                var group = OrderedCommands.GetGroup(section.Parent!, section.Command);
                 if (group != null && OrderedCommands.IsRemovedAsGroup(group))
                 {
                     if (!removedGroups.Add(group))
@@ -163,7 +163,7 @@ namespace Bitvantage.Cisco
             var orderedGroups = Merged
                 .Section
                 .Descendants()
-                .Select(section => (Section: section, Group: OrderedCommands.GetGroup(section)))
+                .Select(section => (Section: section, Group: OrderedCommands.GetGroup(section.Parent!, section.Command)))
                 .Where(item => item.Group != null)
                 .GroupBy(item => (item.Section.Parent, item.Group), item => item.Section);
 

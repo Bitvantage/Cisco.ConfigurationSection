@@ -40,18 +40,13 @@ namespace Bitvantage.Cisco
         }
 
         /// <summary>
-        /// Gets the name of the group of siblings that a section is ordered in
+        /// Gets the name of the group of siblings that a command is ordered in
         /// </summary>
-        /// <returns>The name of the group, or null if the order of the section does not matter</returns>
-        public static string? GetGroup(ConfigurationSection section)
+        /// <returns>The name of the group, or null if the order of the command does not matter</returns>
+        public static string? GetGroup(ConfigurationSection parent, string command)
         {
-            if (section.Parent == null)
-                return null;
-
-            var command = section.Command;
-
             // the entries of a numbered access list are top level commands
-            if (section.Parent.IsRoot)
+            if (parent.IsRoot)
             {
                 var accessListMatch = AccessListRegex.Match(command);
 
@@ -62,7 +57,7 @@ namespace Bitvantage.Cisco
             if (char.IsDigit(command[0]))
                 return null;
 
-            return OrderedParentRegex.IsMatch(section.Parent.Command) ? section.Parent.Command : null;
+            return OrderedParentRegex.IsMatch(parent.Command) ? parent.Command : null;
         }
     }
 }
