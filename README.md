@@ -7,7 +7,7 @@ PM> NuGet\Install-Package Bitvantage.Cisco.ConfigurationSection
 
 ## Quick Start
 ```csharp
- var configuration => """
+var configuration = """
         !
         ! Last configuration change at 01:15:54 UTC Thu Jun 13 2024 by admin
         !
