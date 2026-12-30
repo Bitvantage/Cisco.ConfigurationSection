@@ -292,7 +292,7 @@ The new banners in a patch never use ^C as the delimiter, so the patch can be pa
 
 Removing a command can also remove other commands on the device. For example, no neighbor 10.0.0.1 remote-as 65001 removes every command of that neighbor. A patch fixup adds the lost commands again, and the built-in fixups cover the most common cases. The configure replace command of IOS solves this problem by making more than one pass. Read the configuration from the device after a patch is applied, and compare it again until the patch is empty.
 
-A device asks a question before it removes some of the commands. Examples are no username, no crypto pki trustpoint, and the removal of a certificate. The device reads the next line of a pasted patch as the answer. Send the patch one line at a time and answer the questions, or remove these commands by hand.
+A device asks a question before it removes some of the commands. Examples are no username, no crypto pki trustpoint, and the removal of a certificate. The device reads the next line of a pasted patch as the answer. Send the patch one line at a time and answer the questions, or copy the patch from a file to the running configuration. The device still asks some of the questions while it copies a file, but does not read the next line of the patch as the answer. The file prompt quiet command does not turn off these questions.
 
 Some changes also need time. A device removes the route distinguisher of a VRF in the background, which can take more than a minute. The device does not accept the new one until then, so wait before the next pass.
 
