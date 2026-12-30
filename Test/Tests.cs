@@ -4525,4 +4525,31 @@ public class Tests
 
         Assert.That(patch.ToString(), Is.EqualTo("< no vlan 10\n< no hostname a\n> hostname b\n> vlan 20\n< no username a\n> username a secret 9 y\n".Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase("enable secret 5 x", "enable secret 9 y")]
+    [TestCase("enable password 7 01", "enable password 7 02")]
+    [TestCase("tacacs-server key 7 01", "tacacs-server key 7 02")]
+    [TestCase("radius-server host 10.0.0.1 auth-port 1812 acct-port 1813 key 7 01", "radius-server host 10.0.0.1 auth-port 1812 acct-port 1813 key 7 02")]
+    [TestCase("tacacs server A\n key 7 01", "tacacs server A\n key 7 02")]
+    [TestCase("radius server A\n key 7 01", "radius server A\n key 7 02")]
+    [TestCase("line vty 0 4\n password 7 01", "line vty 0 4\n password 7 02")]
+    [TestCase("router bgp 1\n neighbor 10.0.0.1 password 7 01", "router bgp 1\n neighbor 10.0.0.1 password 7 02")]
+    [TestCase("key chain A\n key 1\n  key-string 7 01", "key chain A\n key 1\n  key-string 7 02")]
+    [TestCase("interface Gi0/1\n ip ospf authentication-key 7 01", "interface Gi0/1\n ip ospf authentication-key 7 02")]
+    [TestCase("interface Gi0/1\n standby 1 authentication md5 key-string 7 01", "interface Gi0/1\n standby 1 authentication md5 key-string 7 02")]
+    public void PatchFixupPassword01(string first, string second)
+    {
+        // the new password replaces the old one
+        Assert.That(PatchWithFixups($"{first}\n", $"{second}\n").Section.ToString(), Is.EqualTo($"{second}\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [TestCase("enable secret 5 x\n", "enable password 7 01\n", "no enable secret 5 x\nenable password 7 01\n", Description = "These are different passwords")]
+    [TestCase("enable secret level 5 5 x\n", "enable secret 5 y\n", "no enable secret level 5 5 x\nenable secret 5 y\n")]
+    [TestCase("tacacs server A\n key 7 01\n", "tacacs server A\n", "tacacs server A\n no key 7 01\n")]
+    [TestCase("router bgp 1\n neighbor 10.0.0.1 password 7 01\n", "router bgp 1\n neighbor 10.0.0.2 password 7 01\n", "router bgp 1\n no neighbor 10.0.0.1 password 7 01\nrouter bgp 1\n neighbor 10.0.0.2 password 7 01\n")]
+    [TestCase("interface Gi0/1\n ip ospf message-digest-key 1 md5 7 01\n", "interface Gi0/1\n ip ospf message-digest-key 1 md5 7 02\n", "interface Gi0/1\n no ip ospf message-digest-key 1 md5 7 01\ninterface Gi0/1\n ip ospf message-digest-key 1 md5 7 02\n", Description = "The device refuses a key that already exists")]
+    public void PatchFixupPassword02(string first, string second, string expected)
+    {
+        Assert.That(PatchWithFixups(first, second).Section.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+    }
 }
