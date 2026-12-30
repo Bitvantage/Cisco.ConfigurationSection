@@ -329,9 +329,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         section.Parent = null;
     }
 
-    public void Add(ConfigurationSection section)
+    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    public ConfigurationSection Add(ConfigurationSection section)
     {
-        InsertClones(GetAppendIndex(), section.Clone(this));
+        return Insert(GetAppendIndex(), section);
     }
 
     public ConfigurationSection Add(string line)
@@ -421,12 +422,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent.Insert(GetSiblingIndex() + 1, line, additionalIndention);
     }
 
-    public void AddAfterSelf(ConfigurationSection section)
+    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    public ConfigurationSection AddAfterSelf(ConfigurationSection section)
     {
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        Parent.Insert(GetSiblingIndex() + 1, section);
+        return Parent.Insert(GetSiblingIndex() + 1, section);
     }
 
     public ConfigurationSection AddBeforeSelf(string line)
@@ -445,12 +447,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent.Insert(GetSiblingIndex(), line, additionalIndention);
     }
 
-    public void AddBeforeSelf(ConfigurationSection section)
+    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    public ConfigurationSection AddBeforeSelf(ConfigurationSection section)
     {
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        Parent.Insert(GetSiblingIndex(), section);
+        return Parent.Insert(GetSiblingIndex(), section);
     }
 
     public ConfigurationSection AddFirst(string line, int additionalIndention)
@@ -463,9 +466,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Insert(0, line);
     }
 
-    public void AddFirst(ConfigurationSection section)
+    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    public ConfigurationSection AddFirst(ConfigurationSection section)
     {
-        Insert(0, section);
+        return Insert(0, section);
     }
 
     public void AddRange(IEnumerable<ConfigurationSection> sections)
@@ -695,9 +699,17 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return newSection;
     }
 
-    public void Insert(int index, ConfigurationSection section)
+    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    public ConfigurationSection Insert(int index, ConfigurationSection section)
     {
-        InsertClones(index, section.Clone(this));
+        var sectionClones = section.Clone(this);
+        InsertClones(index, sectionClones);
+
+        if (section.IsRoot)
+            return this;
+
+        // a second end command is not added, so return the one that is already there
+        return sectionClones.FirstOrDefault() ?? _children.Last();
     }
 
     /// <summary>

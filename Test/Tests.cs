@@ -2517,4 +2517,28 @@ public class Tests
 
         Assert.That(configuration.Select(item => item.Command), Is.EqualTo(new[] { "a", "b", "c", "end" }));
     }
+
+    [Test(Description = "Adding a section returns the copy that was added")]
+    public void AddSection01()
+    {
+        var configuration = ConfigurationSection.Parse("a\nb\nend\n");
+        var source = ConfigurationSection.Parse("x\n x.1\nend\n");
+
+        var newSections = new[]
+        {
+            configuration.Add(source["x"]),
+            configuration.AddFirst(source["x"]),
+            configuration.Insert(1, source["x"]),
+            configuration["b"].AddAfterSelf(source["x"]),
+            configuration["b"].AddBeforeSelf(source["x"])
+        };
+
+        Assert.That(newSections.Distinct().Count(), Is.EqualTo(newSections.Length));
+        Assert.That(newSections, Is.All.Matches<ConfigurationSection>(item => item.Parent == configuration && configuration.IndexOf(item) >= 0 && item != source["x"]));
+        Assert.That(configuration.Add(source["end"]), Is.SameAs(configuration.Last()));
+
+        // there is more than one new section when a whole configuration is added
+        Assert.That(configuration["a"].Add(source), Is.SameAs(configuration["a"]));
+        Assert.That(configuration.Contains("a", "x", "x.1"), Is.True);
+    }
 }

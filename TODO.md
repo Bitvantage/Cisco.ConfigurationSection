@@ -9,7 +9,6 @@
 * Would be great to somehow extract the command syntax automatically by just fuzzing the parser
 * Need TryAdd()
 * When adding a ConfigurationSection to another ConfigurationSection, should this automaticly create any parent objects
-* Add(ConfigurationSection) should return the new ConfigurationSection
 * Add XML comments to the public types and members
 * Add code comments where the intent is not obvious
 * Ensure variable and method names are descriptive
