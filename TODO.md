@@ -15,3 +15,10 @@
 * When adding a ConfigurationSection to another ConfigurationSection, should this automaticly create any parent objects
 * End requires some sort of speical handeling. The way it works now does not make much sense
 * Add(ConfigurationSection) should return the new ConfigurationSection
+* Change the license to MIT
+* Migrate to .NET 10 and C# 14
+    * Look for anything that could be improved by using C# 14 constructs
+    * Use the field keyword to reject invalid values, such as a negative AdditionalIndention, when a node is created
+    * Use an extension property for the comment filter that is repeated four times in Compare()
+    * Return Line directly from Command when it is a single line, which currently creates a StringReader on every access
+    * Replace the compiled LineRegex with a hand written line scanner
