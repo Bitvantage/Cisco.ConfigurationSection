@@ -54,9 +54,14 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     private int _lastFoundIndex;
 
     /// <summary>
-    ///     The whitespace between the start of this section and the start of its children
+    ///     The whitespace between the start of this section and the start of its children, or null if that is not decided yet since it never had any
     /// </summary>
-    private string _childIndention = " ";
+    private string? _childIndention;
+
+    /// <summary>
+    ///     The whitespace that the sections of this configuration use, or null if it is not known yet. Only the root has it.
+    /// </summary>
+    private string? _commonChildIndention;
 
     /// <summary>
     ///     The whitespace before this section when it was parsed, if it does not line up with the first child of its parent
@@ -74,10 +79,17 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     private bool _isUnindentedComment;
 
+    private const string DefaultIndention = " ";
+
+    /// <summary>
+    ///     The whitespace between the start of this section and the start of its children. The first child lines up with the rest of the configuration.
+    /// </summary>
+    private string ChildIndention => _childIndention ?? (IsRoot ? DefaultIndention : Root.FindCommonChildIndention());
+
     /// <summary>
     ///     The whitespace between the start of the parent and the start of this section
     /// </summary>
-    private string Indention => _unevenIndention ?? Parent?._childIndention ?? " ";
+    private string Indention => _unevenIndention ?? Parent?.ChildIndention ?? DefaultIndention;
 
     /// <summary>
     ///     The whitespace between the start of this section and the start of its last child, or null if there are no children.
@@ -93,12 +105,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <summary>
     ///     The number of characters that the children of this section are indented by, past the one that is needed to make them children.
     ///     All of the children line up, since a device reads a command that is indented more than the one before it as its child.
+    ///     A section without children uses the same indention as most of the configuration.
     ///     Top level commands are never indented, so this is always zero for a root.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative</exception>
     public int AdditionalChildIndention
     {
-        get => _childIndention.Length - 1;
+        get => ChildIndention.Length - 1;
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
@@ -106,8 +119,8 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             if (IsRoot)
                 return;
 
-            if (value != AdditionalChildIndention)
-                _childIndention = new string(' ', value + 1);
+            _childIndention = value == AdditionalChildIndention ? ChildIndention : new string(' ', value + 1);
+            Root._commonChildIndention = null;
 
             LineUpChildren();
         }
@@ -542,6 +555,33 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     Decides the indention of the children when the first one is added, so that it does not change with the rest of the configuration later
+    /// </summary>
+    private void KeepChildIndention()
+    {
+        // top level commands are not indented
+        if (!IsRoot)
+            _childIndention ??= ChildIndention;
+    }
+
+    /// <summary>
+    ///     Finds the whitespace that most of the sections use for their children
+    /// </summary>
+    private string FindCommonChildIndention()
+    {
+        // the lines of a certificate, and comments, are not indented the same way as commands
+        _commonChildIndention ??= DescendantsAndSelf()
+            .Where(section => section is { _childIndention: not null, LastCommandIndention: not null } && !OrderedCommands.IsCertificate(section.Command))
+            .CountBy(section => section._childIndention)
+            .OrderByDescending(item => item.Value)
+            .Select(item => item.Key)
+            .FirstOrDefault();
+
+        // this is not kept, since it is only used until there is a section with children
+        return _commonChildIndention ?? DefaultIndention;
+    }
+
+    /// <summary>
     ///     The index of this section in the children of its parent
     /// </summary>
     /// <exception cref="IndexOutOfRangeException">A clone has a parent, but is not one of its children until it is added</exception>
@@ -672,6 +712,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             if (!HasEnd())
                 _children.Add(endClone);
         }
+
+        if (sectionClones.Count > 0)
+            KeepChildIndention();
 
         LineUpChildren();
         _children.InsertRange(index, sectionClones);
@@ -980,6 +1023,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         clone._lastFoundIndex = 0;
         clone._unevenIndention = null;
         clone._hasUnevenChildren = false;
+        clone._commonChildIndention = null;
         clone.OnCopied();
 
         return clone;
@@ -1149,6 +1193,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         else if (index == _children.Count)
             index = GetAppendIndex();
 
+        KeepChildIndention();
         _children.Insert(index, newSection);
         LineUpChildren();
 

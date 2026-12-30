@@ -3813,4 +3813,36 @@ public class Tests
 
         Assert.That(ConfigurationSection.Parse(configuration.ToString()).Descendants().Select(section => section.Path), Is.EqualTo(configuration.Descendants().Select(section => section.Path)));
     }
+
+    [TestCase("  ")]
+    [TestCase("    ")]
+    [TestCase("\t")]
+    public void FirstChildIndention01(string step)
+    {
+        var configuration = ConfigurationSection.Parse($"crypto pki certificate chain TEST\n{step}certificate 01\n  30820001\n  \tquit\ninterface A\n{step}mtu 9216\ninterface B\nrouter bgp 1\n{step}address-family ipv4\n{step}{step}network 10.0.0.0\n");
+
+        configuration["interface B"].Add("shutdown");
+        configuration.Add("interface C").Add("nested").Add("command");
+        configuration.Add("interface D").Add(ConfigurationSection.Parse("shutdown\n")[0]);
+
+        Assert.That(configuration["interface B"].ToString(), Is.EqualTo($"interface B\n{step}shutdown\n".Replace("\n", Environment.NewLine)));
+        Assert.That(configuration["interface C"].ToString(), Is.EqualTo($"interface C\n{step}nested\n{step}{step}command\n".Replace("\n", Environment.NewLine)));
+        Assert.That(configuration["interface D"].ToString(), Is.EqualTo($"interface D\n{step}shutdown\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "The indention of a new section can still be set, and is used for the sections after it")]
+    public void FirstChildIndention02()
+    {
+        var configuration = new ConfigurationSection();
+        configuration.Add("interface A").Add("shutdown");
+        Assert.That(configuration.Add("interface B").AdditionalChildIndention, Is.EqualTo(0));
+
+        foreach (var section in configuration)
+            section.AdditionalChildIndention = 2;
+
+        configuration["interface B"].Add("shutdown");
+        configuration.Add("interface C").Add("shutdown");
+
+        Assert.That(configuration.ToString(), Is.EqualTo("interface A\n   shutdown\ninterface B\n   shutdown\ninterface C\n   shutdown\n".Replace("\n", Environment.NewLine)));
+    }
 }

@@ -160,7 +160,7 @@ configuration["interface GigabitEthernet0/1"]
 ```
 
 ### Changing the Indentation
-All of the children of a node have the same indentation, which is a property of the parent. A value of zero indents the children by one space, which is the default for a new node.
+All of the children of a node have the same indentation, which is a property of the parent. A value of zero indents the children by one space. A node that does not have any children yet uses the same indentation as the rest of the configuration.
 ```csharp
 configuration["interface GigabitEthernet0/1"].AdditionalChildIndention = 1;
 ```
