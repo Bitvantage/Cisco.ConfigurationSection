@@ -4405,4 +4405,17 @@ public class Tests
         Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected}".Replace("\n", Environment.NewLine)));
         Assert.That(patch.SectionMatch.Keys, Is.EquivalentTo(patch.Section.Descendants()));
     }
+
+    [TestCase(" vrf forwarding A\n", " vrf forwarding B\n", " no ip helper-address 10.0.0.9\n no vrf forwarding A\ninterface Gi0/1\n vrf forwarding B\n")]
+    [TestCase("", " vrf forwarding A\n", " no ip helper-address 10.0.0.9\ninterface Gi0/1\n vrf forwarding A\n")]
+    [TestCase(" vrf forwarding A\n", "", " no ip helper-address 10.0.0.9\n no vrf forwarding A\ninterface Gi0/1\n")]
+    public void PatchFixupVrf04(string first, string second, string expected)
+    {
+        // the device adds the name of the old VRF to the helper addresses that do not have one
+        const string helperAddresses = " ip helper-address 10.0.0.9\n ip helper-address vrf C 10.0.0.8\n";
+
+        var patch = PatchWithFixups($"interface Gi0/1\n{first}{helperAddresses}", $"interface Gi0/1\n{second}{helperAddresses}");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected}{helperAddresses}".Replace("\n", Environment.NewLine)));
+    }
 }
