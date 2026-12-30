@@ -2378,4 +2378,55 @@ public class Tests
 
         Assert.That(configuration.IndexOf(new ConfigurationSection()), Is.EqualTo(-1));
     }
+
+    [Test(Description = "The indention belongs to the parent, so changing it moves all of the children")]
+    public void ChildIndention01()
+    {
+        var configuration = ConfigurationSection.Parse("""
+            interface Ethernet1/1
+              switchport
+              no shutdown
+            vlan 10
+             name Test
+            """);
+
+        var section = configuration["interface Ethernet1/1"];
+        Assert.That(section.AdditionalChildIndention, Is.EqualTo(1));
+        Assert.That(section["switchport"].AdditionalIndention, Is.EqualTo(1));
+
+        section.AdditionalChildIndention = 3;
+        section.Add("mtu 9216");
+        configuration["vlan 10"].Add("state active", 1);
+
+        // top level commands are never indented
+        configuration.AdditionalChildIndention = 5;
+        Assert.That(configuration.AdditionalChildIndention, Is.EqualTo(0));
+
+        Assert.That(configuration.ToString(), Is.EqualTo("""
+            interface Ethernet1/1
+                switchport
+                no shutdown
+                mtu 9216
+            vlan 10
+              name Test
+              state active
+
+            """));
+
+        Assert.That(() => section.AdditionalChildIndention = -1, Throws.TypeOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test(Description = "An uneven configuration keeps its whitespace until a section is added")]
+    public void ChildIndention02()
+    {
+        var text = string.Join(Environment.NewLine, "interface Ethernet1/1", "   switchport", " mtu 9216", "vlan 10", "");
+        var configuration = ConfigurationSection.Parse(text);
+
+        Assert.That(configuration.ToString(), Is.EqualTo(text));
+        Assert.That(configuration.CloneSelf(configuration).ToString(), Is.EqualTo(text));
+
+        configuration["interface Ethernet1/1"].Add("no shutdown");
+
+        Assert.That(configuration.ToString(), Is.EqualTo(string.Join(Environment.NewLine, "interface Ethernet1/1", "   switchport", "   mtu 9216", "   no shutdown", "vlan 10", "")));
+    }
 }

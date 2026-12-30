@@ -32,22 +32,53 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
 
     /// <summary>
-    ///     The whitespace between the start of the parent and the start of this section
+    ///     The whitespace between the start of this section and the start of its children
     /// </summary>
-    private string _indention = " ";
+    private string _childIndention = " ";
 
     /// <summary>
-    ///     The number of characters this section is indented by, past the one that is needed to make it a child of its parent
+    ///     The whitespace before this section when it was parsed, if it does not line up with the first child of its parent
     /// </summary>
-    public int AdditionalIndention
+    private string? _unevenIndention;
+
+    /// <summary>
+    ///     True if any of the children were parsed from lines that do not line up
+    /// </summary>
+    private bool _hasUnevenChildren;
+
+    /// <summary>
+    ///     The whitespace between the start of the parent and the start of this section
+    /// </summary>
+    private string Indention => _unevenIndention ?? Parent?._childIndention ?? " ";
+
+    /// <summary>
+    ///     The number of characters that the children of this section are indented by, past the one that is needed to make them children.
+    ///     All of the children line up, since a device reads a command that is indented more than the one before it as its child.
+    ///     Top level commands are never indented, so this is always zero for a root.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative</exception>
+    public int AdditionalChildIndention
     {
-        get => _indention.Length - 1;
-        private set
+        get => _childIndention.Length - 1;
+        set
         {
-            if (value != AdditionalIndention)
-                _indention = new string(' ', value + 1);
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+
+            if (IsRoot)
+                return;
+
+            if (value != AdditionalChildIndention)
+                _childIndention = new string(' ', value + 1);
+
+            LineUpChildren();
         }
     }
+
+    /// <summary>
+    ///     The number of characters this section is indented by, past the one that is needed to make it a child of its parent.
+    ///     Use <see cref="AdditionalChildIndention" /> of the parent to change it.
+    /// </summary>
+    public int AdditionalIndention => Indention.Length - 1;
 
     public ConfigurationSection BaseCommand
     {
@@ -175,22 +206,16 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         Line = null;
     }
 
-    internal ConfigurationSection(ConfigurationSection? parent, string? line, int additionalIndention)
+    internal ConfigurationSection(ConfigurationSection? parent, string? line)
     {
         Parent = parent;
         Line = line;
-        AdditionalIndention = additionalIndention;
-    }
-
-    private ConfigurationSection(ConfigurationSection? parent, string? line, string indention) : this(parent, line, 0)
-    {
-        _indention = indention;
     }
 
     /// <summary>
     ///     Creates a section from a command that did not come from the parser
     /// </summary>
-    private static ConfigurationSection CreateSection(ConfigurationSection parent, string line, int additionalIndention)
+    private static ConfigurationSection CreateSection(ConfigurationSection parent, string line)
     {
         ArgumentNullException.ThrowIfNull(line);
 
@@ -198,10 +223,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         if (string.IsNullOrWhiteSpace(line))
             throw new ArgumentException("A command cannot be blank", nameof(line));
 
-        if (additionalIndention < 0)
-            throw new ArgumentOutOfRangeException(nameof(additionalIndention), additionalIndention, "The additional indention cannot be negative");
-
-        return new ConfigurationSection(parent, line, additionalIndention);
+        return new ConfigurationSection(parent, line);
     }
 
     /// <summary>
@@ -301,7 +323,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Add(string line)
     {
-        return Add(line, GetSiblingIndention(GetAppendIndex()));
+        return Insert(GetAppendIndex(), line);
     }
 
     public ConfigurationSection Add(string line, int additionalIndention)
@@ -337,15 +359,18 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     The additional indention a new child needs to line up with the children around it.
-    ///     A child that is not lined up is parsed as the child of its sibling, or its siblings are parsed as its children.
+    ///     Lines up all of the children.
+    ///     An uneven configuration keeps its whitespace until it is changed, since a new child can only line up with all of its siblings if they line up with each other.
     /// </summary>
-    private int GetSiblingIndention(int index)
+    private void LineUpChildren()
     {
-        if (IsRoot || _children.Count == 0)
-            return 0;
+        if (!_hasUnevenChildren)
+            return;
 
-        return _children[index > 0 ? index - 1 : 0].AdditionalIndention;
+        foreach (var child in _children)
+            child._unevenIndention = null;
+
+        _hasUnevenChildren = false;
     }
 
     private void InsertClones(int index, List<ConfigurationSection> sectionClones)
@@ -363,16 +388,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 _children.Add(endClone);
         }
 
-        var hasSiblings = IsRoot || _children.Count > 0;
-        var indention = hasSiblings ? GetSiblingIndention(index) : int.MaxValue;
-
-        foreach (var sectionClone in sectionClones)
-        {
-            // without existing children to line up with, a section only has to be indented no more than the section before it
-            indention = hasSiblings ? indention : Math.Min(indention, sectionClone.AdditionalIndention);
-            sectionClone.AdditionalIndention = indention;
-        }
-
+        LineUpChildren();
         _children.InsertRange(index, sectionClones);
     }
 
@@ -516,74 +532,43 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     public List<ConfigurationSection> CloneChildren(ConfigurationSection parent)
     {
-        // Create a stack to manage the sections to be cloned
-        var stack = new Stack<(ConfigurationSection original, ConfigurationSection clone)>();
-
-        // Create a new root
-        // the root node's only purpose is to hold the cloned children
-        var rootClone = new ConfigurationSection();
-
-        foreach (var child in _children)
-        {
-            var childClone = new ConfigurationSection(parent, child.Line, child._indention);
-
-            // Add the cloned child to the root
-            rootClone._children.Add(childClone);
-
-            // Push the child section onto the stack for further processing
-            stack.Push((child, childClone));
-        }
-
-        while (stack.Count > 0)
-        {
-            // Pop a section from the stack
-            var (currentOriginal, currentClone) = stack.Pop();
-
-            // Clone each child of the current section
-            foreach (var child in currentOriginal)
-            {
-                var childClone = new ConfigurationSection(currentClone, child.Line, child._indention);
-
-                // Add the cloned child to the current clone
-                currentClone._children.Add(childClone);
-
-                // Push the child section onto the stack for further processing
-                stack.Push((child, childClone));
-            }
-        }
-
-        return rootClone._children;
+        return _children.ConvertAll(child => child.CloneSelf(parent));
     }
 
     public ConfigurationSection CloneSelf(ConfigurationSection parent)
     {
-        // Create a stack to manage the sections to be cloned
-        var stack = new Stack<(ConfigurationSection original, ConfigurationSection clone)>();
-
-        // Create the root clone
         // a copy of the root of a configuration is also a root, so it does not have a parent
-        var rootClone = new ConfigurationSection(IsRoot ? null : parent, Line, _indention);
-        stack.Push((this, rootClone));
+        var selfClone = CloneWithoutChildren(IsRoot ? null : parent);
 
-        while (stack.Count > 0)
+        if (_children.Count == 0)
+            return selfClone;
+
+        // the sections that have children that still need to be cloned
+        var sectionsToClone = new Stack<(ConfigurationSection Original, ConfigurationSection Clone)>();
+        sectionsToClone.Push((this, selfClone));
+
+        while (sectionsToClone.TryPop(out var current))
         {
-            // Pop a section from the stack
-            var (currentOriginal, currentClone) = stack.Pop();
+            current.Clone._hasUnevenChildren = current.Original._hasUnevenChildren;
 
-            // Clone each child of the current section
-            foreach (var child in currentOriginal)
+            foreach (var child in current.Original._children)
             {
-                var childClone = new ConfigurationSection(currentClone, child.Line, child._indention);
+                var childClone = child.CloneWithoutChildren(current.Clone);
+                childClone._unevenIndention = child._unevenIndention;
 
-                // Add the cloned child to the current clone
-                currentClone._children.Add(childClone);
+                current.Clone._children.Add(childClone);
 
-                // Push the child section onto the stack for further processing
-                stack.Push((child, childClone));
+                if (child._children.Count > 0)
+                    sectionsToClone.Push((child, childClone));
             }
         }
 
-        return rootClone;
+        return selfClone;
+    }
+
+    private ConfigurationSection CloneWithoutChildren(ConfigurationSection? parent)
+    {
+        return new ConfigurationSection(parent, Line) { _childIndention = _childIndention };
     }
 
     public bool Contains(params string[] command)
@@ -643,23 +628,32 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection GetOrAdd(string line)
     {
-        return GetOrAdd(line, GetSiblingIndention(GetAppendIndex()));
+        return FindByLine(line) ?? Add(line);
     }
 
-    public ConfigurationSection GetOrAdd(string line, int additionalIndentation)
+    public ConfigurationSection GetOrAdd(string line, int additionalIndention)
     {
-        // search for existing item
-        var section = _children.FirstOrDefault(item => item.Line == line);
-
-        // if there is an existing item, return it
-        if (section != null)
-            return section;
-
-        // add a new item
-        return Add(line, additionalIndentation);
+        return FindByLine(line) ?? Add(line, additionalIndention);
     }
 
+    private ConfigurationSection? FindByLine(string line)
+    {
+        return _children.Find(item => item.Line == line);
+    }
+
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of this section, which applies to all of its children</param>
     public ConfigurationSection Insert(int index, string line, int additionalIndention)
+    {
+        // check this first, so that nothing is added when it is not valid
+        ArgumentOutOfRangeException.ThrowIfNegative(additionalIndention);
+
+        var newSection = Insert(index, line);
+        AdditionalChildIndention = additionalIndention;
+
+        return newSection;
+    }
+
+    public ConfigurationSection Insert(int index, string line)
     {
         // everything after the end command is ignored when a configuration is parsed
         // so there can only be one, and it has to be last
@@ -673,15 +667,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         else if (index == _children.Count)
             index = GetAppendIndex();
 
-        var newSection = CreateSection(this, line, additionalIndention);
+        var newSection = CreateSection(this, line);
+
         _children.Insert(index, newSection);
+        LineUpChildren();
 
         return newSection;
-    }
-
-    public ConfigurationSection Insert(int index, string line)
-    {
-        return Insert(index, line, GetSiblingIndention(index));
     }
 
     public void Insert(int index, ConfigurationSection section)
@@ -897,7 +888,17 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                     indention = parentIndention.ToString();
             }
 
-            var section = new ConfigurationSection(parent.Section, command, indention);
+            var section = new ConfigurationSection(parent.Section, command);
+
+            // the first child sets the indention of all of the children
+            if (parent.Section._children.Count == 0)
+                parent.Section._childIndention = indention;
+            else if (parent.Section._childIndention != indention)
+            {
+                section._unevenIndention = indention;
+                parent.Section._hasUnevenChildren = true;
+            }
+
             parent.Section._children.Add(section);
             openSections.Push(new OpenSection(indentionLevel, section));
 
@@ -992,7 +993,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <returns>The section that was inserted</returns>
     public ConfigurationSection Replace(string line)
     {
-        return Replace(line, AdditionalIndention, false);
+        return Replace(line, false);
     }
 
     /// <summary>
@@ -1002,7 +1003,31 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <returns>The section that was inserted</returns>
     public ConfigurationSection Replace(string line, bool keepChildren)
     {
-        return Replace(line, AdditionalIndention, keepChildren);
+        if (Parent == null)
+            throw new InvalidOperationException("A section without a parent cannot be replaced");
+
+        // keep the parent, it is cleared when this node is removed
+        var parent = Parent;
+
+        // get the index of this node
+        var childIndex = GetSiblingIndex();
+
+        // create a new node to replace this node
+        var newSection = CreateSection(parent, line);
+        newSection._childIndention = _childIndention;
+
+        // optionally copy children to the replacement node
+        if (keepChildren)
+            newSection.AddRange(this);
+
+        // remove this node from its parent
+        RemoveSelf();
+
+        // insert the replacement node in this nodes place
+        parent._children.Insert(childIndex, newSection);
+        parent.LineUpChildren();
+
+        return newSection;
     }
 
     /// <summary>
@@ -1022,27 +1047,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <returns>The section that was inserted</returns>
     public ConfigurationSection Replace(string line, int additionalIndention, bool keepChildren)
     {
-        if (Parent == null)
-            throw new InvalidOperationException("A section without a parent cannot be replaced");
+        // check this first, so that nothing is replaced when it is not valid
+        ArgumentOutOfRangeException.ThrowIfNegative(additionalIndention);
 
-        // keep the parent, it is cleared when this node is removed
-        var parent = Parent;
-
-        // get the index of this node
-        var childIndex = GetSiblingIndex();
-
-        // create a new node to replace this node
-        var newSection = CreateSection(parent, line, additionalIndention);
-
-        // optionally copy children to the replacement node
-        if (keepChildren)
-            newSection.AddRange(this);
-
-        // remove this node from its parent
-        RemoveSelf();
-
-        // insert the replacement node in this nodes place
-        parent._children.Insert(childIndex, newSection);
+        var newSection = Replace(line, keepChildren);
+        newSection.Parent!.AdditionalChildIndention = additionalIndention;
 
         return newSection;
     }
@@ -1116,7 +1125,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         {
             // collect the indention of each parent, up to this section or a top level command
             for (var current = section; current != this && !current.Parent!.IsRoot; current = current.Parent)
-                indentions.Push(current._indention);
+                indentions.Push(current.Indention);
 
             while (indentions.TryPop(out var indention))
                 output.Append(indention);
@@ -1284,7 +1293,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 {
                     // there was no matching section, add the new section after the section that it follows in the second configuration section
                     // when the order matters, that is the section that it follows in its group, or the start of the group if it is the first one
-                    var newSection = new ConfigurationSection(parent.Destination, sourceSection.Line, 0);
+                    var newSection = new ConfigurationSection(parent.Destination, sourceSection.Line);
 
                     if (mergedSection == parent.Destination && newSection.Line == "end")
                         destinationNode = destinationSections.AddLast(newSection);

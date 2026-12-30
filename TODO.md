@@ -1,5 +1,4 @@
 # TODO
-* The additional indentations need to be a property of the parent node and not of each of the children
 * Need better helper text on the root object than '\<Root\>'
 * Option to remove or perhaps not remove '!' and '#' from the configuration section. Perhaps an options class or some sort of parse flags
 * When removing a node, return the node's parent
