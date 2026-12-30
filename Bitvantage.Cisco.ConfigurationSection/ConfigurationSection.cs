@@ -665,13 +665,10 @@ public class ConfigurationSection : IList<ConfigurationSection>
         var lineNumber = 0;
 
         var currentIndentionLevel = 0;
-        var previousIndentionLevel = 0;
 
         var lastBannerLineNumber = -1;
 
         string line;
-
-        var additionalIndentations = 0;
 
         readNextLine:
         {
@@ -742,17 +739,15 @@ public class ConfigurationSection : IList<ConfigurationSection>
             if (string.IsNullOrWhiteSpace(line))
                 goto readNextLine;
 
-            if (currentIndentionLevel > previousIndentionLevel)
-                additionalIndentations = currentIndentionLevel - previousIndentionLevel - 1;
-
-            previousIndentionLevel = currentIndentionLevel;
-
             // the parent is the closest open section that is indented less than this line
             while (openSections.Peek().IndentionLevel >= currentIndentionLevel)
                 openSections.Pop();
 
-            var parentSection = openSections.Peek().Section;
-            var newSection = new ConfigurationSection(parentSection, line, additionalIndentations);
+            var (parentIndentionLevel, parentSection) = openSections.Peek();
+
+            // a child is indented by one space more than its parent, anything more than that is additional
+            var additionalIndention = parentSection.IsRoot ? 0 : currentIndentionLevel - parentIndentionLevel - 1;
+            var newSection = new ConfigurationSection(parentSection, line, additionalIndention);
 
             parentSection._children.Add(newSection);
             openSections.Push(new SectionText(currentIndentionLevel, newSection));

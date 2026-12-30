@@ -1788,4 +1788,29 @@ public class Tests
             @"\hostname x"
         }));
     }
+
+    [Test(Description = "Additional indentation only applies to the lines that have it")]
+    public void ParseIndention02()
+    {
+        var text = """
+            policy-map PM
+             class A
+              police cir 8000
+                conform-action transmit
+                exceed-action drop
+             class B
+              shape average 1000
+            class-map match-any VOICE
+              description voice
+             match dscp ef
+            interface Gi0/1
+
+            """;
+
+        var configuration = ConfigurationSection.Parse(text);
+
+        Assert.That(configuration.ToString(), Is.EqualTo(text));
+        Assert.That(configuration["policy-map PM"]["class B"].AdditionalIndention, Is.EqualTo(0));
+        Assert.That(configuration.Contains("policy-map PM", "class B", "shape average 1000"), Is.True);
+    }
 }
