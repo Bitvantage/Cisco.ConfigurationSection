@@ -2744,4 +2744,75 @@ public class Tests
     {
         Assert.That(ConfigurationSection.Parse(command, SpecializedOptions)[0], Is.Not.InstanceOf<PasswordSection>());
     }
+
+    private static CommandSyntaxExplorer CreateSyntaxExplorer(List<string> requests, int maximumDepth = 5, int maximumRequests = 1000)
+    {
+        var help = new Dictionary<string, string>
+        {
+            [""] = "Configure commands:\r\n  shutdown    Shutdown the selected interface\r\n  switchport  Set switching mode\r\n              characteristics\r\n\r\n",
+            ["shutdown "] = "  <cr>\r\n",
+            ["switchport "] = "  access  Set access mode\r\n  trunk   Set trunking characteristics\r\n  <cr>\r\n",
+            ["switchport access "] = "  vlan  Set VLAN when interface is in access mode\r\n",
+            ["switchport access vlan "] = "  <1-4094>  VLAN ID of the VLAN when this port is in access mode\r\n  dynamic   When in access mode, this interfaces VLAN is controlled by VMPS\r\n",
+            ["switchport access vlan 1 "] = "  <cr>\r\n",
+            ["switchport access vlan dynamic "] = "  <cr>\r\n",
+            ["switchport trunk "] = "  description  A label\r\n",
+            ["switchport trunk description "] = "  LINE  The rest of the command\r\n"
+        };
+
+        return new CommandSyntaxExplorer((command, _) =>
+        {
+            requests.Add(command);
+            return Task.FromResult(help.GetValueOrDefault(command, "% Unrecognized command\r\n"));
+        }) { MaximumDepth = maximumDepth, MaximumRequests = maximumRequests };
+    }
+
+    [Test]
+    public async Task CommandSyntax01()
+    {
+        var requests = new List<string>();
+        var syntax = await CreateSyntaxExplorer(requests).ExploreAsync("");
+
+        Assert.That(syntax.GetCommands(), Is.EqualTo(new[]
+        {
+            "shutdown",
+            "switchport",
+            "switchport access vlan <1-4094>",
+            "switchport access vlan dynamic",
+            "switchport trunk description LINE ..."
+        }));
+
+        Assert.That(syntax.Children[1].Description, Is.EqualTo("Set switching mode characteristics"));
+        Assert.That(requests, Is.Unique);
+        Assert.That(requests, Has.None.Contains("\n"));
+
+        var accessSyntax = await CreateSyntaxExplorer(new List<string>()).ExploreAsync("switchport access");
+        Assert.That(accessSyntax.GetCommands(), Is.EqualTo(new[] { "switchport access vlan <1-4094>", "switchport access vlan dynamic" }));
+    }
+
+    [Test(Description = "The syntax that was not explored is marked")]
+    public async Task CommandSyntax02()
+    {
+        var requests = new List<string>();
+        var depthSyntax = await CreateSyntaxExplorer(requests, maximumDepth: 2).ExploreAsync("");
+        Assert.That(depthSyntax.GetCommands(), Is.EqualTo(new[] { "shutdown", "switchport", "switchport access ...", "switchport trunk ..." }));
+
+        requests.Clear();
+        await CreateSyntaxExplorer(requests, maximumRequests: 3).ExploreAsync("");
+        Assert.That(requests, Has.Count.EqualTo(3));
+    }
+
+    [TestCase("A.B.C.D", "IP address", "192.0.2.1")]
+    [TestCase("A.B.C.D", "IP subnet mask", "255.255.255.0")]
+    [TestCase("A.B.C.D", "OSPF wild card bits", "192.0.2.1")]
+    [TestCase("A.B.C.D", "Wildcard bits", "0.0.0.255")]
+    [TestCase("Hostname or A.B.C.D", "IP address of the server", "192.0.2.1")]
+    [TestCase("X:X:X:X::X/<0-128>", "IPv6 prefix", "2001:db8::/64")]
+    [TestCase("<0-65535>", "Number", "0")]
+    [TestCase("GigabitEthernet", "GigabitEthernet IEEE 802.3z", "GigabitEthernet")]
+    [TestCase("LINE", "Description", null)]
+    public void CommandSyntaxSample01(string token, string description, string? expected)
+    {
+        Assert.That(CommandSyntaxExplorer.GetDefaultSample("", new CommandSyntax(token, description)), Is.EqualTo(expected));
+    }
 }
