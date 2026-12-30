@@ -26,9 +26,9 @@ namespace Bitvantage.Cisco
     /// </summary>
     internal static class OrderedCommands
     {
-        private static readonly Regex OrderedParentRegex = new(@"^((ip|ipv6|mac|arp) access-list|policy-map) ", RegexOptions.Compiled | RegexOptions.ExplicitCapture);
+        private static readonly string[] OrderedParentPrefixes = { "ip access-list ", "ipv6 access-list ", "mac access-list ", "arp access-list ", "policy-map " };
         private static readonly Regex NumberedAccessListRegex = new(@"^access-list \d+$", RegexOptions.Compiled);
-        private static readonly Regex AccessListRegex = new(@"^access-list \S+", RegexOptions.Compiled);
+        private const string AccessListPrefix = "access-list ";
 
         /// <summary>
         /// Determines if removing one command of a group removes all of them.
@@ -48,16 +48,24 @@ namespace Bitvantage.Cisco
             // the entries of a numbered access list are top level commands
             if (parent.IsRoot)
             {
-                var accessListMatch = AccessListRegex.Match(command);
+                if (!command.StartsWith(AccessListPrefix, StringComparison.Ordinal))
+                    return null;
 
-                return accessListMatch.Success ? accessListMatch.Value : null;
+                var nameEndIndex = command.IndexOf(' ', AccessListPrefix.Length);
+
+                return nameEndIndex < 0 ? command : command[..nameEndIndex];
             }
 
             // an entry with a sequence number is ordered by the number, and not by where it is in the configuration
             if (char.IsDigit(command[0]))
                 return null;
 
-            return OrderedParentRegex.IsMatch(parent.Command) ? parent.Command : null;
+            var parentCommand = parent.Command;
+            foreach (var prefix in OrderedParentPrefixes)
+                if (parentCommand.StartsWith(prefix, StringComparison.Ordinal))
+                    return parentCommand;
+
+            return null;
         }
     }
 }

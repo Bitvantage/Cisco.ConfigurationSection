@@ -1193,40 +1193,60 @@ public class ConfigurationSection : IList<ConfigurationSection>
         while (parents.TryDequeue(out var parent))
         {
             var sourceSections = GetCommands(parent.Source).ToList();
-            var matchingSections = FindMatchingSections(parent.Source, sourceSections, parent.Destination);
+            var matchingIndexes = FindMatchingIndexes(parent.Source, sourceSections, parent.Destination);
 
-            ConfigurationSection? previousSection = null;
-            var previousGroupSections = new Dictionary<string, ConfigurationSection>();
+            // new sections are added to a linked list, since adding each of them to the children would move all of the children after it
+            var destinationSections = new LinkedList<ConfigurationSection>(parent.Destination._children);
+            var destinationNodes = GetNodes(destinationSections).ToArray();
+            var endNode = parent.Destination.HasEnd() ? destinationSections.Last : null;
+
+            LinkedListNode<ConfigurationSection>? previousNode = null;
+            var previousGroupNodes = new Dictionary<string, LinkedListNode<ConfigurationSection>>();
 
             for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
             {
                 var sourceSection = sourceSections[sourceIndex];
-                var destinationSection = matchingSections[sourceIndex];
                 var group = OrderedCommands.GetGroup(parent.Source, sourceSection.Command);
 
-                if (destinationSection != null)
-                    matchTypes[destinationSection] = SectionMembership.First | SectionMembership.Second;
+                LinkedListNode<ConfigurationSection> destinationNode;
+                if (matchingIndexes[sourceIndex] >= 0)
+                {
+                    destinationNode = destinationNodes[matchingIndexes[sourceIndex]];
+                    matchTypes[destinationNode.Value] = SectionMembership.First | SectionMembership.Second;
+                }
                 else
                 {
                     // there was no matching section, add the new section after the section that it follows in the second configuration section
                     // when the order matters, that is the section that it follows in its group, or the start of the group if it is the first one
-                    if (group != null && previousGroupSections.TryGetValue(group, out var previousGroupSection))
-                        destinationSection = previousGroupSection.AddAfterSelf(sourceSection.Line!);
-                    else if (group != null && parent.Destination._children.Find(item => OrderedCommands.GetGroup(parent.Source, item.Command) == group) is { } firstGroupSection)
-                        destinationSection = firstGroupSection.AddBeforeSelf(sourceSection.Line!);
-                    else if (previousSection != null)
-                        destinationSection = previousSection.AddAfterSelf(sourceSection.Line!);
-                    else
-                        destinationSection = parent.Destination.Add(sourceSection.Line!);
+                    var newSection = new ConfigurationSection(parent.Destination, sourceSection.Line, 0);
 
-                    matchTypes[destinationSection] = SectionMembership.Second;
+                    if (mergedSection == parent.Destination && newSection.Line == "end")
+                        destinationNode = destinationSections.AddLast(newSection);
+                    else if (group != null && previousGroupNodes.TryGetValue(group, out var previousGroupNode))
+                        destinationNode = destinationSections.AddAfter(previousGroupNode, newSection);
+                    else if (group != null && Array.Find(destinationNodes, node => OrderedCommands.GetGroup(parent.Source, node.Value.Command) == group) is { } firstGroupNode)
+                        destinationNode = destinationSections.AddBefore(firstGroupNode, newSection);
+                    else if (previousNode != null)
+                        destinationNode = destinationSections.AddAfter(previousNode, newSection);
+                    else if (endNode != null)
+                        destinationNode = destinationSections.AddBefore(endNode, newSection);
+                    else
+                        destinationNode = destinationSections.AddLast(newSection);
+
+                    matchTypes[newSection] = SectionMembership.Second;
                 }
 
-                parents.Enqueue((sourceSection, destinationSection));
-                previousSection = destinationSection;
+                parents.Enqueue((sourceSection, destinationNode.Value));
+                previousNode = destinationNode;
 
                 if (group != null)
-                    previousGroupSections[group] = destinationSection;
+                    previousGroupNodes[group] = destinationNode;
+            }
+
+            if (destinationSections.Count > parent.Destination._children.Count)
+            {
+                parent.Destination._children.Clear();
+                parent.Destination._children.AddRange(destinationSections);
             }
         }
 
@@ -1237,28 +1257,44 @@ public class ConfigurationSection : IList<ConfigurationSection>
         {
             return section._children.Where(item => !item.Command.StartsWith('!'));
         }
+
+        static IEnumerable<LinkedListNode<ConfigurationSection>> GetNodes(LinkedList<ConfigurationSection> sections)
+        {
+            for (var node = sections.First; node != null; node = node.Next)
+                yield return node;
+        }
     }
     /// <summary>
     ///     Finds the child of the destination that matches each of the source sections
     /// </summary>
-    /// <returns>The matching section for each source section, or null if there is not one</returns>
-    private static ConfigurationSection?[] FindMatchingSections(ConfigurationSection source, List<ConfigurationSection> sourceSections, ConfigurationSection destination)
+    /// <returns>The index of the matching child for each source section, or -1 if there is not one</returns>
+    private static int[] FindMatchingIndexes(ConfigurationSection source, List<ConfigurationSection> sourceSections, ConfigurationSection destination)
     {
+        // the index of the first child with each line
+        // a line can be repeated, so each index leads to the index of the next child with the same line
+        var firstIndexes = new Dictionary<string, int>(destination._children.Count);
+        var nextIndexes = new int[destination._children.Count];
+
+        for (var index = destination._children.Count - 1; index >= 0; index--)
+        {
+            var line = destination._children[index].Line!;
+
+            nextIndexes[index] = firstIndexes.GetValueOrDefault(line, -1);
+            firstIndexes[line] = index;
+        }
+
         var matchingIndexes = new int[sourceSections.Count];
-        var matchedIndexes = new HashSet<int>();
 
         for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
         {
-            // a line can be repeated, so skip the sections that were already matched to an earlier line
-            var line = sourceSections[sourceIndex].Line;
-            var matchingIndex = destination._children.FindIndex(item => item.Line == line);
-            while (matchingIndex >= 0 && matchedIndexes.Contains(matchingIndex))
-                matchingIndex = destination._children.FindIndex(matchingIndex + 1, item => item.Line == line);
+            var line = sourceSections[sourceIndex].Line!;
+            var matchingIndex = firstIndexes.GetValueOrDefault(line, -1);
 
             matchingIndexes[sourceIndex] = matchingIndex;
 
+            // the next section with the same line matches the next child with the same line
             if (matchingIndex >= 0)
-                matchedIndexes.Add(matchingIndex);
+                firstIndexes[line] = nextIndexes[matchingIndex];
         }
 
         // when the order matters, a section that moved is not a match
@@ -1277,7 +1313,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
                     matchingIndexes[sourceIndexes[groupIndex]] = -1;
         }
 
-        return Array.ConvertAll(matchingIndexes, matchingIndex => matchingIndex >= 0 ? destination._children[matchingIndex] : null);
+        return matchingIndexes;
     }
 
     /// <summary>

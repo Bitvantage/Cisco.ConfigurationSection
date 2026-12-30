@@ -2359,4 +2359,13 @@ public class Tests
 
         Assert.That(merged.ToString(), Is.EqualTo("> deny tcp any any\n  permit ip any any\n".Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase("a\nb\n", "a\nend\n", "  a\n< b\n> end\n")]
+    [TestCase("a\nend\n", "b\na\nc\n", "  a\n> c\n> b\n< end\n")]
+    public void CompareEnd01(string first, string second, string expected)
+    {
+        var comparisionResult = ConfigurationSection.Compare(ConfigurationSection.Parse(first), ConfigurationSection.Parse(second));
+
+        Assert.That(comparisionResult.Merged.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+    }
 }
