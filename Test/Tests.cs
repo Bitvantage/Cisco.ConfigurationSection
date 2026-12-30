@@ -4333,4 +4333,22 @@ public class Tests
         // a new address family already has a command that leaves it
         Assert.That(PatchWithFixups("", first).Section.ToString(), Is.EqualTo(first.Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "The patch does not leave an address family that it did not enter")]
+    public void PatchFixupAddressFamily02()
+    {
+        var first = "router bgp 65000\n address-family ipv6\n exit-address-family\n";
+        var second = "router bgp 65000\n address-family ipv4\n  network 10.0.0.0\n exit-address-family\n address-family vpnv4\n exit-address-family\n address-family ipv6\n exit-address-family\n address-family ipv4 vrf A\n exit-address-family\n";
+
+        Assert.That(PatchWithFixups(first, second).Section.ToString(), Is.EqualTo("""
+            router bgp 65000
+             address-family ipv4
+              network 10.0.0.0
+             address-family vpnv4
+             exit-address-family
+             address-family ipv4 vrf A
+             exit-address-family
+
+            """));
+    }
 }
