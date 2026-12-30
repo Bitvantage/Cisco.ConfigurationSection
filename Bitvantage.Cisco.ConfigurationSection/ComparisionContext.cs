@@ -47,11 +47,12 @@ namespace Bitvantage.Cisco
                     _ => throw new ArgumentOutOfRangeException()
                 };
 
+                var indentionLevel = section.Depth - 1;
                 var stringReader = new StringReader(section.Line!);
 
                 string? line;
                 while ((line = stringReader.ReadLine()) != null)
-                    stringBuilder.AppendLine($"{linePrefix} {new string(' ', section.Depth - 1)}{line}");
+                    stringBuilder.Append(linePrefix).Append(' ').Append(' ', indentionLevel).AppendLine(line);
             }
 
 

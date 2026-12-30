@@ -93,7 +93,18 @@ public class ConfigurationSection : IList<ConfigurationSection>
         }
     }
 
-    public int Depth => AncestorsAndSelf().Count();
+    public int Depth
+    {
+        get
+        {
+            var depth = 0;
+
+            for (var section = this; section is { IsRoot: false }; section = section.Parent)
+                depth++;
+
+            return depth;
+        }
+    }
 
     /// <summary>
     ///     True if this is the section that holds the top level commands. A command that was removed from its parent is not a root.

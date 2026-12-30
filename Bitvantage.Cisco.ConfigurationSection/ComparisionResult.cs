@@ -128,7 +128,7 @@ namespace Bitvantage.Cisco
             sections = Merged
                 .Section
                 .Descendants()
-                .Where(item => Merged.SectionMatch[item] == SectionMembership.Second || (Merged.SectionMatch[item] != SectionMembership.First && item.AncestorsAndSelf().Any(sectionsToMove.Contains)));
+                .Where(item => Merged.SectionMatch[item] == SectionMembership.Second || (sectionsToMove.Count > 0 && Merged.SectionMatch[item] != SectionMembership.First && item.AncestorsAndSelf().Any(sectionsToMove.Contains)));
 
             foreach (var section in sections)
             {
@@ -224,25 +224,29 @@ namespace Bitvantage.Cisco
             var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
 
             // construct a new ConfigurationSection that contains the matched nodes and ancestors
-            var sectionMapping = new Dictionary<ConfigurationSection, ConfigurationSection>();
+            var sectionMapping = new Dictionary<ConfigurationSection, ConfigurationSection> { [Merged.Section] = mergedSection };
+            var missingSections = new Stack<ConfigurationSection>();
 
             foreach (var sourceSection in Merged.Section.Descendants())
             {
-                if (mask.Any(item => item == Merged.SectionMatch[sourceSection]))
-                {
-                    // add all ancestors and self to the results
-                    ConfigurationSection? parent = mergedSection;
-                    foreach (var section in sourceSection.AncestorsAndSelf())
-                    {
-                        if (!sectionMapping.TryGetValue(section, out var currentSection))
-                        {
-                            currentSection = parent.Add(section.Line!);
-                            sectionMapping.Add(section, currentSection);
-                            matchTypes[currentSection] = Merged.SectionMatch[section];
-                        }
+                if (Array.IndexOf(mask, Merged.SectionMatch[sourceSection]) < 0)
+                    continue;
 
-                        parent = currentSection;
-                    }
+                // find the closest ancestor that is already in the results
+                var section = sourceSection;
+                while (!sectionMapping.ContainsKey(section))
+                {
+                    missingSections.Push(section);
+                    section = section.Parent!;
+                }
+
+                // add the ancestors that are missing, and self, to the results
+                var parent = sectionMapping[section];
+                while (missingSections.TryPop(out var missingSection))
+                {
+                    parent = parent.Add(missingSection.Line!);
+                    sectionMapping[missingSection] = parent;
+                    matchTypes[parent] = Merged.SectionMatch[missingSection];
                 }
             }
 
