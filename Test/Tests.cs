@@ -1086,6 +1086,10 @@ public class Tests
             ]
             """;
 
+        // banner line endings are escaped in the expected JSON and follow the platform
+        if (Environment.NewLine == "\n")
+            expectedJson = expectedJson.Replace(@"\r\n", @"\n");
+
         Assert.That(jsonArray.ToString(), Is.EqualTo(expectedJson));
     }
 
@@ -1094,7 +1098,7 @@ public class Tests
     {
         var configuration = ConfigurationSection.Parse(TestData.ConfigurationFragment02);
 
-        Assert.That(configuration[0].Line, Is.EqualTo("banner test1 ^\r\nline 1\r\nline 2\r\n line 3^"));
+        Assert.That(configuration[0].Line, Is.EqualTo("banner test1 ^\nline 1\nline 2\n line 3^".Replace("\n", Environment.NewLine)));
     }
 
     [Test]
@@ -1172,7 +1176,7 @@ public class Tests
 
         Assert.That(section.Descendants().Count(), Is.EqualTo(222));
 
-        Assert.That(section.ToString(), Is.EqualTo(TestData.RouterConfiguration01 + "\r\n"));
+        Assert.That(section.ToString(), Is.EqualTo(TestData.RouterConfiguration01 + Environment.NewLine));
     }
 
     [Test(Description = "Blank leading lines are ignored")]
