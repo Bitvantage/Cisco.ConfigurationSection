@@ -717,13 +717,14 @@ public class ConfigurationSection : IList<ConfigurationSection>
             {
                 bannerBuilder.Append(newlineSequence);
 
+                // keep the leading and trailing whitespace, it is part of the banner
                 var bannerLineMatch = lineMatches[lineNumber++];
-                bannerBuilder.Append(new string(' ', bannerLineMatch.Groups["whiteSpaces"].Value.Length));
-                bannerBuilder.Append(bannerLineMatch.Groups["line"].Value);
                 newlineSequence = bannerLineMatch.Groups["newline"].Value;
+                bannerBuilder.Append(bannerLineMatch.Value, 0, bannerLineMatch.Length - newlineSequence.Length);
             }
 
-            line = bannerBuilder.ToString();
+            // anything after the closing delimiter is not part of the banner
+            line = bannerBuilder.ToString().TrimEnd(' ', '\t');
         }
 
         handleConfig:

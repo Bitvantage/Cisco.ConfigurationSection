@@ -1717,4 +1717,12 @@ public class Tests
 
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd ^Company", "hostname x" }));
     }
+
+    [Test(Description = "Tabs and trailing spaces inside of a banner are kept")]
+    public void Banner10()
+    {
+        var configuration = ConfigurationSection.Parse("banner motd ^\n\tline 1\nline 2   \n^  \nhostname x\n");
+
+        Assert.That(configuration[0].Line, Is.EqualTo("banner motd ^\n\tline 1\nline 2   \n^".Replace("\n", Environment.NewLine)));
+    }
 }
