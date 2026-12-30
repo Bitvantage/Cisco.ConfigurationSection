@@ -1213,7 +1213,7 @@ public class Tests
         Assert.That(configuration["Line B"]["Line B.B"].Previous().Command, Is.EqualTo("Line B.A"));
         Assert.That(configuration["Line E"].Previous().Command, Is.EqualTo("Line C"));
         Assert.That(configuration["Line B"]["Line B.A"]["Line B.A.B"].Previous().Command, Is.EqualTo("Line B.A.A"));
-        Assert.Throws<IndexOutOfRangeException>(() => _ = configuration["Line C"]["Line C.A"].Next());
+        Assert.Throws<IndexOutOfRangeException>(() => _ = configuration["Line C"]["Line C.A"].Previous());
     }
 
     [Test]
