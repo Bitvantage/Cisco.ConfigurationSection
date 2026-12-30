@@ -2087,4 +2087,15 @@ public class Tests
         Assert.That(clone.ToString(), Is.EqualTo("a\n a.1\n a.2\nb\n".Replace("\n", Environment.NewLine)));
         Assert.That(configuration.ToString(), Is.EqualTo("a\n a.1\nb\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "The result can be added to another JSON document")]
+    public void Json05()
+    {
+        var document = new System.Text.Json.Nodes.JsonObject
+        {
+            ["configuration"] = ConfigurationSection.Parse("a\n a.1\nb\n").AsJson()
+        };
+
+        Assert.That(document.ToJsonString(), Is.EqualTo("""{"configuration":[{"a":["a.1"]},"b"]}"""));
+    }
 }

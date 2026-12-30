@@ -432,36 +432,30 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public JsonArray AsJson()
     {
-        var rootNode = new JsonObject(new List<KeyValuePair<string, JsonNode?>> { new("Root", new JsonArray()) });
-        var sectionQueue = new Queue<ConfigurationSection>();
-        var nodeQueue = new Queue<JsonNode>();
+        var rootArray = new JsonArray();
+        var sectionQueue = new Queue<(ConfigurationSection Section, JsonArray SiblingArray)>();
 
-        foreach (var child in Children())
+        foreach (var child in _children)
+            sectionQueue.Enqueue((child, rootArray));
+
+        while (sectionQueue.TryDequeue(out var current))
         {
-            sectionQueue.Enqueue(child);
-            nodeQueue.Enqueue(rootNode);
-        }
-
-        while (sectionQueue.TryDequeue(out var currentSection))
-        {
-            var currentNode = nodeQueue.Dequeue();
-
-            JsonNode newNode;
-            if (currentSection.Children().Any())
-                newNode = new JsonObject(new List<KeyValuePair<string, JsonNode?>> { new(currentSection.Line!, new JsonArray()) });
-            else
-                newNode = JsonValue.Create(currentSection.Line)!;
-
-            currentNode.AsObject().Single().Value!.AsArray().Add(newNode);
-
-            foreach (var child in currentSection.Children())
+            // a section without children is a string
+            if (current.Section._children.Count == 0)
             {
-                sectionQueue.Enqueue(child);
-                nodeQueue.Enqueue(newNode);
+                current.SiblingArray.Add(JsonValue.Create(current.Section.Line));
+                continue;
             }
+
+            // a section with children is an object with a single property that holds the children
+            var childArray = new JsonArray();
+            current.SiblingArray.Add(new JsonObject { [current.Section.Line!] = childArray });
+
+            foreach (var child in current.Section._children)
+                sectionQueue.Enqueue((child, childArray));
         }
 
-        return rootNode.AsObject().Single().Value!.AsArray();
+        return rootArray;
     }
 
     public IEnumerable<ConfigurationSection> Children()
