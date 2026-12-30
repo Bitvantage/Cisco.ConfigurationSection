@@ -166,7 +166,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     void ICollection<ConfigurationSection>.Add(ConfigurationSection item)
     {
-        _children.Add(item);
+        Add(item);
     }
 
     public void Clear()
@@ -213,13 +213,16 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     void IList<ConfigurationSection>.Insert(int index, ConfigurationSection item)
     {
-        _children.Insert(index, item);
+        Insert(index, item);
     }
 
+    /// <summary>
+    ///     Gets a child, or replaces it with a copy of another section
+    /// </summary>
     public ConfigurationSection this[int index]
     {
         get => _children[index];
-        set => _children[index] = value;
+        set => _children[index].Replace(value);
     }
 
     public void RemoveAt(int index)

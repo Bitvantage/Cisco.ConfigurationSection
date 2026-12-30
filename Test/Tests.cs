@@ -2005,4 +2005,30 @@ public class Tests
         Assert.Throws<ArgumentException>(() => configuration["a"].Replace(new ConfigurationSection()));
         Assert.That(configuration.Contains("a"), Is.True);
     }
+
+    [Test(Description = "Sections are copied, so that a section never belongs to more than one configuration")]
+    public void List01()
+    {
+        var source = ConfigurationSection.Parse("x\n x.1\n");
+
+        var edits = new Dictionary<string, Action<ConfigurationSection>>
+        {
+            ["Indexer"] = configuration => configuration[1] = source["x"],
+            ["Add"] = configuration => ((ICollection<ConfigurationSection>)configuration).Add(source["x"]),
+            ["Insert"] = configuration => ((IList<ConfigurationSection>)configuration).Insert(1, source["x"])
+        };
+
+        foreach (var (name, edit) in edits)
+        {
+            var configuration = ConfigurationSection.Parse("a\nb\n");
+            edit(configuration);
+
+            Assert.That(configuration["x"], Is.Not.SameAs(source["x"]), name);
+            Assert.That(configuration["x"].Parent, Is.SameAs(configuration), name);
+
+            configuration["x"].RemoveSelf();
+            Assert.That(configuration.Contains("x"), Is.False, name);
+            Assert.That(source.ToString(), Is.EqualTo("x\n x.1\n".Replace("\n", Environment.NewLine)), name);
+        }
+    }
 }
