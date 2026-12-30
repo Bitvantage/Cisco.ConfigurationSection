@@ -86,6 +86,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     internal string? LastChildIndention => _children.FindLast(child => !child._isUnindentedComment)?.Indention;
 
     /// <summary>
+    ///     The whitespace before the last child that is a command, or null if there is not one. The indention of a comment does not mean anything.
+    /// </summary>
+    internal string? LastCommandIndention => _children.FindLast(child => !child.IsComment)?.Indention;
+
+    /// <summary>
     ///     The number of characters that the children of this section are indented by, past the one that is needed to make them children.
     ///     All of the children line up, since a device reads a command that is indented more than the one before it as its child.
     ///     Top level commands are never indented, so this is always zero for a root.

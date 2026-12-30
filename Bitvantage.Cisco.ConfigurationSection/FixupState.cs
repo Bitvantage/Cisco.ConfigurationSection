@@ -136,7 +136,7 @@ internal class FixupState
     /// </summary>
     public string GetChildIndention(ConfigurationSection section)
     {
-        return section.LastChildIndention ?? _defaultIndention;
+        return section.LastCommandIndention ?? _defaultIndention;
     }
 
     /// <summary>

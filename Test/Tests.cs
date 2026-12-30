@@ -3770,4 +3770,19 @@ public class Tests
 
         Assert.That(configuration.ToString(), Is.EqualTo("policy-map TEST\n description test\n    note\n class A\n  police\ninterface A\n      shutdown\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "A new line does not line up with a comment")]
+    public void FixupInsert20()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "shutdown")
+                line.InsertBefore("no switchport");
+        });
+
+        var configuration = ParseWithFixups("interface A\n ! note\n   shutdown\n", fixup);
+
+        Assert.That(configuration["interface A"].Select(section => section.Command), Is.EqualTo(new[] { "! note", "no switchport", "shutdown" }));
+        Assert.That(ConfigurationSection.Parse(configuration.ToString())["interface A"], Has.Count.EqualTo(3));
+    }
 }
