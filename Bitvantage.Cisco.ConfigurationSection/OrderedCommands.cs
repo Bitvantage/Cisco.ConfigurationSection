@@ -32,11 +32,11 @@ namespace Bitvantage.Cisco
         private static readonly string[] SequenceNumberPrefixes = { "seq ", "sequence " };
 
         /// <summary>
-        /// Determines if the children of a command are the text of a certificate, and not commands
+        /// Determines if the lines below a command are text, such as the hexadecimal numbers of a certificate or a public key, and not commands
         /// </summary>
-        public static bool IsCertificate(string command)
+        public static bool HasTextLines(string command)
         {
-            return command.StartsWith("certificate ", StringComparison.Ordinal);
+            return command.StartsWith("certificate ", StringComparison.Ordinal) || command is "key-string" or "http-raw-request";
         }
 
         /// <summary>
@@ -57,8 +57,8 @@ namespace Bitvantage.Cisco
             if (parent.IsRoot)
                 return GetTopLevelGroup(command);
 
-            // the lines of a certificate are a single value
-            if (IsCertificate(parent.Command))
+            // the lines are a single value, such as a certificate
+            if (HasTextLines(parent.Command))
                 return parent.Command;
 
             if (HasSequenceNumber(command))

@@ -3968,4 +3968,40 @@ public class Tests
     {
         Assert.That(ConfigurationSection.Parse($"{command}\nvlan 10\n"), Has.Count.EqualTo(2));
     }
+
+    [Test(Description = "The lines of a public key are a single value, and quit belongs to it")]
+    public void ComparePatchKeyString01()
+    {
+        var text = "crypto key pubkey-chain rsa\n named-key test signature\n  key-string\n   30820122 300D0609\n   F3020301 0001\n  quit\n named-key other\n  key-string\n   30820122 300D0609\n  quit\n";
+        var first = ConfigurationSection.Parse(text);
+        var second = ConfigurationSection.Parse(text.Replace("F3020301 0001", "AAAAAAAA 0001"));
+
+        Assert.That(first.ToString(), Is.EqualTo(text.Replace("\n", Environment.NewLine)));
+        Assert.That(first[0][0], Has.Count.EqualTo(1));
+        Assert.That(first[0], Has.Count.EqualTo(2));
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().ToString(), Is.EqualTo("""
+              crypto key pubkey-chain rsa
+               named-key test signature
+            <   no key-string
+              crypto key pubkey-chain rsa
+               named-key test signature
+            >   key-string
+            >    30820122 300D0609
+            >    AAAAAAAA 0001
+            >    quit
+
+            """));
+    }
+
+    [TestCase("key chain TEST\n key 1\n  key-string 7 0123\n key 2\n  key-string 7 4567\n")]
+    [TestCase("ip sla 1\n http raw http://192.0.2.1\n http-raw-request\n  GET /index.html HTTP/1.0\\r\\n\n  \\r\\n\n  exit\nip sla schedule 1 start-time now\n")]
+    public void ComparePatchKeyString02(string text)
+    {
+        var configuration = ConfigurationSection.Parse(text);
+        var patch = ConfigurationSection.Compare(configuration, new ConfigurationSection()).Patch().Section;
+
+        Assert.That(configuration.ToString(), Is.EqualTo(text.Replace("\n", Environment.NewLine)));
+        Assert.That(patch.Descendants().Any(section => section.Command.StartsWith("no GET") || section.Command.StartsWith("no \\")), Is.False);
+        Assert.That(configuration.Descendants().Count(section => section.Command.StartsWith("key-string 7")), Is.EqualTo(patch.Descendants().Count(section => section.Command.StartsWith("no key-string 7"))));
+    }
 }

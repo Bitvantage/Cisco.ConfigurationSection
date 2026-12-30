@@ -222,7 +222,7 @@ internal class FixupState
         var lineCounts = new Dictionary<int, int>();
         var openIndentionLevels = new Stack<int>();
         var textEndPosition = 0;
-        int? certificateIndentionLevel = null;
+        int? textIndentionLevel = null;
 
         for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
@@ -232,10 +232,10 @@ internal class FixupState
             if (line.Position < textEndPosition || line.Command.Length == 0 || ConfigurationSection.StartsWithCommentCharacter(line.Command))
                 continue;
 
-            if (line.IndentionLevel > certificateIndentionLevel)
+            if (line.IndentionLevel > textIndentionLevel)
                 continue;
 
-            certificateIndentionLevel = OrderedCommands.IsCertificate(line.Command) ? line.IndentionLevel : null;
+            textIndentionLevel = OrderedCommands.HasTextLines(line.Command) ? line.IndentionLevel : null;
 
             while (openIndentionLevels.TryPeek(out var indentionLevel) && indentionLevel >= line.IndentionLevel)
                 openIndentionLevels.Pop();

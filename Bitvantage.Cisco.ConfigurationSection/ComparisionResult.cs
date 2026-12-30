@@ -185,7 +185,7 @@ namespace Bitvantage.Cisco
             foreach (var orderedGroup in orderedGroups)
             {
                 // a certificate cannot be changed, so it has to be removed and added again
-                if (OrderedCommands.IsCertificate(orderedGroup.Key.Group!))
+                if (OrderedCommands.HasTextLines(orderedGroup.Key.Group!))
                 {
                     if (orderedGroup.All(section => Merged.SectionMatch[section] == SectionMembership.Both))
                         continue;
@@ -227,7 +227,7 @@ namespace Bitvantage.Cisco
             var sourceParent = GetSourceParent(section);
 
             // the text of a certificate is removed together with the certificate
-            if (OrderedCommands.IsCertificate(sourceParent.Command))
+            if (OrderedCommands.HasTextLines(sourceParent.Command))
                 return null;
 
             // a banner is removed without its text

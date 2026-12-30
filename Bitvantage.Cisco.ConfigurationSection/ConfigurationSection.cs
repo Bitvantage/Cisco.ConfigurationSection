@@ -571,7 +571,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     {
         // the lines of a certificate, and comments, are not indented the same way as commands
         _commonChildIndention ??= DescendantsAndSelf()
-            .Where(section => section is { _childIndention: not null, LastCommandIndention: not null } && !OrderedCommands.IsCertificate(section.Command))
+            .Where(section => section is { _childIndention: not null, LastCommandIndention: not null } && !OrderedCommands.HasTextLines(section.Command))
             .CountBy(section => section._childIndention)
             .OrderByDescending(item => item.Value)
             .Select(item => item.Key)
@@ -1492,18 +1492,21 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <returns>The index of the parent in the open sections</returns>
     internal static int FindParentIndex(List<OpenSection> openSections, int indentionLevel, string command)
     {
+        // the quit command closes a certificate or a public key, which belongs to it even if it has the same indention
+        if (command == "quit")
+        {
+            var textIndex = openSections.FindLastIndex(openSection => openSection.IndentionLevel <= indentionLevel && OrderedCommands.HasTextLines(openSection.Section.Command));
+
+            if (textIndex >= 0)
+                return textIndex;
+        }
+
         // the parent is the closest open section that is indented less than the line
         var parentIndex = openSections.Count - 1;
         while (openSections[parentIndex].IndentionLevel >= indentionLevel)
             parentIndex--;
 
-        if (command != "quit")
-            return parentIndex;
-
-        // the quit command that closes a certificate is indented more than the certificate, but it is not a child of its last line
-        var certificateIndex = openSections.FindLastIndex(parentIndex, openSection => OrderedCommands.IsCertificate(openSection.Section.Command));
-
-        return certificateIndex < 0 ? parentIndex : certificateIndex;
+        return parentIndex;
     }
 
     /// <summary>
