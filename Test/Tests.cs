@@ -3411,4 +3411,61 @@ public class Tests
             "changed the order of the commands"
         }));
     }
+
+    [TestCase("aaa authentication banner ^C")]
+    [TestCase("aaa authentication fail-message ^C")]
+    [TestCase("menu TEST title ^C")]
+    [TestCase("ip admission auth-proxy-banner http ^C")]
+    [TestCase("banner\tmotd ^C")]
+    [TestCase("aaa authentication banner \u0003")]
+    public void Text01(string command)
+    {
+        var delimiter = command.EndsWith("^C") ? "^C" : "\u0003";
+        var text = $"hostname a\n{command}\n  line one\nend\nshutdown\n{delimiter}\nvlan 10\nend\n".Replace("\n", Environment.NewLine);
+        var configuration = ConfigurationSection.Parse(text);
+
+        Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { "hostname a", command, "vlan 10", "end" }));
+        Assert.That(configuration.ToString(), Is.EqualTo(text));
+        Assert.That(configuration.TryAdd(configuration[1].Line!), Is.False);
+
+        var patch = ConfigurationSection.Compare(configuration, ConfigurationSection.Parse("hostname a\nvlan 10\nend\n")).Patch();
+        Assert.That(patch.Section.Single().Command, Is.EqualTo($"no {command[..^(delimiter.Length + 1)]}"));
+    }
+
+    [Test(Description = "Some commands in a section also have text")]
+    public void Text02()
+    {
+        var text = """
+            parameter-map type webauth global
+             banner text ^C
+            line one
+            end
+            ^C
+             timeout init-state sec 60
+            crypto isakmp client configuration group TEST
+             banner ^C   one line ^C
+             key test
+            parameter-map type webauth other
+             banner file bootflash:banner.txt
+             type webauth
+            end
+
+            """;
+
+        var configuration = ConfigurationSection.Parse(text);
+
+        Assert.That(configuration.ToString(), Is.EqualTo(text));
+        Assert.That(configuration.Select(section => section.Count), Is.EqualTo(new[] { 2, 2, 2, 0 }));
+
+        var section = new ConfigurationSection().Add("parameter-map type webauth global");
+        Assert.That(section.Add(configuration[0][0].Line!).Line, Is.EqualTo(configuration[0][0].Line));
+    }
+
+    [Test(Description = "A regular expression that looks like a delimiter does not start any text")]
+    public void Text03()
+    {
+        var configuration = ConfigurationSection.Parse("event manager applet TEST\n action 1 regexp ^Cisco $line\nbanner motd ^C\ntext\n^C\n");
+
+        Assert.That(configuration, Has.Count.EqualTo(2));
+    }
 }

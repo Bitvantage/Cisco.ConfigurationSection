@@ -125,7 +125,7 @@ The TryAdd() method only adds a command that is not there yet. It returns false 
 var isAdded = configuration.TryAdd("ip routing");
 ```
 
-A command cannot start with whitespace, since the parent of the node decides how the command is indented. Banners and macros are the only commands that can have more than one line. The text after the first line can start with whitespace, and has to end with the closing delimiter.
+A command cannot start with whitespace, since the parent of the node decides how the command is indented. Only commands with text, such as banners and macros, can have more than one line. The text after the first line can start with whitespace, and has to end with the closing delimiter.
 ```csharp
 configuration.Add("""
     banner motd ^C

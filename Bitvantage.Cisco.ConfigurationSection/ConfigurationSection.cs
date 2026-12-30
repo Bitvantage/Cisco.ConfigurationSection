@@ -37,10 +37,6 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     [GeneratedRegex(@"^[^\s#>]+[#>]$")]
     private static partial Regex PromptRegex { get; }
 
-    // the text is everything after the type of the banner, starting with the delimiter
-    [GeneratedRegex(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
-    private static partial Regex BannerRegex { get; }
-
     private List<ConfigurationSection> _children = new();
 
     /// <summary>
@@ -337,8 +333,8 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         // the lines after the first one are text, which can start with whitespace
         var firstLine = new ConfigurationLine(command, 0);
 
-        if (!isTopLevel || FindTextEnd(command, firstLine.Command.ToString(), firstLine.NextPosition) != command.Length)
-            throw new ArgumentException("Only a top level banner or macro can have more than one line, and it has to end where its text ends", nameof(line));
+        if (TextCommands.FindTextEnd(command, firstLine.Command.ToString(), firstLine.NextPosition, isTopLevel) != command.Length)
+            throw new ArgumentException("Only commands with text, such as a banner or a macro, can have more than one line, and they have to end where the text ends", nameof(line));
 
         return command;
     }
@@ -504,7 +500,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     /// <param name="line">The command to add</param>
     /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
-    /// <exception cref="ArgumentException">The command is blank, starts with whitespace, or has more than one line and is not a complete top level banner or macro</exception>
+    /// <exception cref="ArgumentException">The command is blank, starts with whitespace, or has more than one line and is not a complete banner or macro</exception>
     public ConfigurationSection Add(string line)
     {
         return Insert(GetAppendIndex(), line);
@@ -1144,81 +1140,6 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     Finds the end of the text of a banner or a macro
-    /// </summary>
-    /// <param name="configuration">The text of the configuration</param>
-    /// <param name="command">The top level command</param>
-    /// <param name="position">The start of the line after the command</param>
-    /// <returns>The start of the line after the text, or -1 if the command does not have any or it is never closed</returns>
-    private static int FindTextEnd(string configuration, string command, int position)
-    {
-        if (command.StartsWith("banner ", StringComparison.Ordinal))
-            return FindBannerEnd(configuration, command, position);
-
-        if (command.StartsWith("macro name ", StringComparison.Ordinal))
-            return FindMacroEnd(configuration, position);
-
-        return -1;
-    }
-
-    /// <summary>
-    ///     Finds the end of a banner
-    /// </summary>
-    /// <param name="configuration">The text of the configuration</param>
-    /// <param name="command">The banner command, which includes the opening delimiter</param>
-    /// <param name="position">The start of the line after the banner command</param>
-    /// <returns>The start of the line after the closing delimiter, or -1 if the banner has no delimiter or is never closed</returns>
-    private static int FindBannerEnd(string configuration, string command, int position)
-    {
-        var bannerMatch = BannerRegex.Match(command);
-
-        if (!bannerMatch.Success)
-            return -1;
-
-        // the text starts with the opening delimiter
-        // ^C is either how the end of text character is displayed, or a ^ delimiter followed by text that starts with a C
-        var text = bannerMatch.Groups["text"].Value;
-        var delimiters = text.StartsWith("^C", StringComparison.Ordinal) ? new[] { "^C", "^" } : new[] { text[..1] };
-
-        foreach (var delimiter in delimiters)
-        {
-            if (text.IndexOf(delimiter, delimiter.Length, StringComparison.Ordinal) >= 0)
-                return position;
-
-            for (var linePosition = position; linePosition < configuration.Length;)
-            {
-                var line = new ConfigurationLine(configuration, linePosition);
-                linePosition = line.NextPosition;
-
-                if (line.Command.EndsWith(delimiter))
-                    return linePosition;
-            }
-        }
-
-        return -1;
-    }
-
-    /// <summary>
-    ///     Finds the end of a macro, which is closed by a line with a single @
-    /// </summary>
-    /// <param name="configuration">The text of the configuration</param>
-    /// <param name="position">The start of the line after the macro command</param>
-    /// <returns>The start of the line after the macro, or -1 if the macro is never closed</returns>
-    private static int FindMacroEnd(string configuration, int position)
-    {
-        while (position < configuration.Length)
-        {
-            var line = new ConfigurationLine(configuration, position);
-            position = line.NextPosition;
-
-            if (line.Command.SequenceEqual("@"))
-                return position;
-        }
-
-        return -1;
-    }
-
-    /// <summary>
     ///     Reads the text that follows a banner or macro command
     /// </summary>
     /// <returns>The command and all of its text</returns>
@@ -1346,22 +1267,19 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             // the sections after the parent cannot have any more children
             openSections.RemoveRange(parentIndex + 1, openSections.Count - parentIndex - 1);
 
-            // top level commands are not indented
-            if (parent.Section.IsRoot)
+            // text without a delimiter, or that is never closed, is treated like any other command
+            var textEndPosition = TextCommands.FindTextEnd(configuration, command, position, parent.Section.IsRoot);
+            if (textEndPosition >= 0)
             {
-                var textEndPosition = FindTextEnd(configuration, command, position);
-
-                // text without a delimiter, or that is never closed, is treated like any other command
-                if (textEndPosition >= 0)
-                {
-                    command = ReadText(configuration, command, position, textEndPosition);
-                    position = textEndPosition;
-                }
+                command = ReadText(configuration, command, position, textEndPosition);
+                position = textEndPosition;
             }
+
             // a line that was moved lines up with its new siblings, and does not keep its own whitespace
-            else if (isMoved)
+            if (isMoved)
                 indention = fixupState!.GetChildIndention(parent.Section);
-            else
+            // top level commands are not indented
+            else if (!parent.Section.IsRoot)
             {
                 // a line that was moved together with the line above it can need more whitespace than it has
                 var indentionLength = indentionLevel - parent.IndentionLevel;
@@ -1871,47 +1789,6 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         });
 
         return removedCount > 0;
-    }
-
-    /// <summary>
-    ///     A single line in the text of a configuration
-    /// </summary>
-    private readonly ref struct ConfigurationLine
-    {
-        public ConfigurationLine(string configuration, int position)
-        {
-            var newLineIndex = configuration.IndexOf('\n', position);
-            var endPosition = newLineIndex < 0 ? configuration.Length : newLineIndex;
-
-            NextPosition = newLineIndex < 0 ? configuration.Length : newLineIndex + 1;
-
-            // terminal captures can have more than one carriage return at the end of a line
-            Text = configuration.AsSpan(position, endPosition - position).TrimEnd('\r');
-
-            var textWithoutTrailingSpaces = Text.TrimEnd(" \t");
-            Command = textWithoutTrailingSpaces.TrimStart(" \t");
-            Indention = textWithoutTrailingSpaces[..^Command.Length];
-        }
-
-        /// <summary>
-        ///     The start of the next line
-        /// </summary>
-        public int NextPosition { get; }
-
-        /// <summary>
-        ///     The whole line, without the line ending
-        /// </summary>
-        public ReadOnlySpan<char> Text { get; }
-
-        /// <summary>
-        ///     The whitespace before the command
-        /// </summary>
-        public ReadOnlySpan<char> Indention { get; }
-
-        /// <summary>
-        ///     The command, without the whitespace around it
-        /// </summary>
-        public ReadOnlySpan<char> Command { get; }
     }
 
     /// <summary>

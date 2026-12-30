@@ -199,9 +199,9 @@ namespace Bitvantage.Cisco
             if (OrderedCommands.IsCertificate(section.Parent!.Command))
                 return null;
 
-            // a banner is removed by its type
-            if (command.StartsWith("banner ", StringComparison.Ordinal))
-                return $"no {string.Join(' ', command.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries).Take(2))}";
+            // a banner is removed without its text
+            if (TextCommands.GetName(command, section.Parent.IsRoot) is { } textCommandName)
+                return $"no {textCommandName}";
 
             // these mark the end of the configuration, a certificate, or a section such as an address family, and cannot be negated
             if (command is "end" or "quit" || command.StartsWith("exit", StringComparison.Ordinal))
