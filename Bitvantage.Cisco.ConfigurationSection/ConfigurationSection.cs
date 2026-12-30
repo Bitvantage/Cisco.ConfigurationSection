@@ -572,7 +572,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         // the lines of a certificate, and comments, are not indented the same way as commands
         _commonChildIndention ??= DescendantsAndSelf()
             .Where(section => section is { _childIndention: not null, LastCommandIndention: not null } && !OrderedCommands.HasTextLines(section.Command))
-            .CountBy(section => section._childIndention)
+            .CountBy(section => section._childIndention!)
             .OrderByDescending(item => item.Value)
             .Select(item => item.Key)
             .FirstOrDefault();

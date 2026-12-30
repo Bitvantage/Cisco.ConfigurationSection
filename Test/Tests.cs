@@ -4054,4 +4054,183 @@ public class Tests
 
             """));
     }
+
+    /// <summary>
+    ///     Calls a function for each command that a patch removes or adds, and for the patch
+    /// </summary>
+    private class TestPatchFixup(Action<RemovedCommand>? onRemove = null, Action<AddedCommand>? onAdd = null, Action<ComparisionContext>? onPatched = null) : PatchFixup
+    {
+        public override string Name => "Test";
+
+        public override void OnRemove(RemovedCommand removed)
+        {
+            onRemove?.Invoke(removed);
+        }
+
+        public override void OnAdd(AddedCommand added)
+        {
+            onAdd?.Invoke(added);
+        }
+
+        public override void OnPatched(ComparisionContext patch)
+        {
+            onPatched?.Invoke(patch);
+        }
+    }
+
+    private static PatchResult PatchWithFixups(string first, string second, params PatchFixup[] fixups)
+    {
+        return ConfigurationSection.Compare(ConfigurationSection.Parse(first), ConfigurationSection.Parse(second)).Patch(new PatchOptions { Fixups = [.. PatchFixups.BuiltIn, .. fixups] });
+    }
+
+    [Test(Description = "A command can need a different command to remove it")]
+    public void PatchFixupReplace01()
+    {
+        var fixup = new TestPatchFixup(removed =>
+        {
+            if (removed.Command.StartsWith("logging console "))
+                removed.Replace("logging console debugging");
+        });
+
+        var patch = PatchWithFixups("hostname a\nlogging console warnings\n", "hostname a\n", fixup);
+
+        Assert.That(patch.ToString(), Is.EqualTo($"< logging console debugging{Environment.NewLine}"));
+        Assert.That(patch.AppliedFixups.Select(item => item.ToString()), Is.EqualTo(new[] { @"Test: \logging console warnings removed with 'logging console debugging'" }));
+        Assert.That(patch.AppliedFixups[0].Fixup, Is.SameAs(fixup));
+    }
+
+    [Test(Description = "Skipped commands are not in the patch, and the children of a command that is not added are not either")]
+    public void PatchFixupSkip01()
+    {
+        var fixup = new TestPatchFixup(
+            removed =>
+            {
+                if (removed.Command.StartsWith("username "))
+                    removed.Skip();
+            },
+            added =>
+            {
+                if (added.Command == "interface Gi0/2")
+                    added.Skip();
+                else if (added.Command.StartsWith("description "))
+                    added.Replace(added.Command.ToUpperInvariant());
+            });
+
+        var patch = PatchWithFixups("username a\nusername b\ninterface Gi0/1\n shutdown\n", "interface Gi0/1\n description test\ninterface Gi0/2\n description other\n", fixup);
+
+        Assert.That(patch.ToString(), Is.EqualTo("  interface Gi0/1\n<  no shutdown\n  interface Gi0/1\n>  DESCRIPTION TEST\n".Replace("\n", Environment.NewLine)));
+        Assert.That(patch.AppliedFixups.Select(item => item.ToString()), Is.EquivalentTo(new[]
+        {
+            "Test: 2 commands not removed",
+            @"Test: \interface Gi0/1\description test added with 'DESCRIPTION TEST'",
+            @"Test: \interface Gi0/2 not added",
+            @"Test: \interface Gi0/2\description other added with 'DESCRIPTION OTHER'"
+        }));
+    }
+
+    [Test(Description = "A command that is lost can be anywhere in the configuration, and is added again with its children")]
+    public void PatchFixupRestore01()
+    {
+        var fixup = new TestPatchFixup(removed =>
+        {
+            foreach (var section in removed.Section.Root.Descendants().Where(section => section.Command is "b" or "c" or "d" or "x"))
+                removed.Restore(section);
+        });
+
+        var patch = PatchWithFixups("x\na\n b\n  b.1\n  b.2\nd\n", "a\n b\n  b.1\n  b.3\n c\nd\n", fixup);
+
+        // the section that is only in the first configuration is not added
+        Assert.That(patch.ToString(), Is.EqualTo("""
+              a
+               b
+            <   no b.2
+            < no x
+              a
+            >  b
+            >   b.1
+            >   b.3
+            >  c
+            > d
+
+            """));
+        Assert.That(patch.AppliedFixups.Select(item => item.ToString()), Is.EqualTo(new[] { @"Test: \a\b added again because of \x", @"Test: \d added again because of \x" }));
+    }
+
+    [TestCase("ip sla 1\n icmp-echo 10.0.0.1\n frequency 10\n", "ip sla 1\n icmp-echo 10.0.0.1\n frequency 20\n", "ip sla 1\n no frequency 10\nno ip sla 1\nip sla 1\n icmp-echo 10.0.0.1\n frequency 20\n", Description = "A section that cannot be changed")]
+    [TestCase("policy-map A\n class B\n  police 1\n class C\n  police 1\n class class-default\n  police 1\n", "policy-map A\n class B\n  police 2\n class C\n  police 1\n class class-default\n  police 1\n", "policy-map A\n no class C\n class B\n  no police 1\n no class B\npolicy-map A\n class B\n  police 2\n class C\n  police 1\n", Description = "The sections after it stay after it")]
+    public void PatchFixupRecreate01(string first, string second, string expected)
+    {
+        var fixup = new TestPatchFixup(removed =>
+        {
+            if (removed.ParentCommand is "ip sla 1" or "class B")
+                removed.Recreate(removed.Section.Parent!);
+        });
+
+        Assert.That(PatchWithFixups(first, second, fixup).Section.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "The whole patch can be changed, and everything in it is marked")]
+    public void PatchFixupPatched01()
+    {
+        // interfaces are enabled after everything else is configured
+        var fixup = new TestPatchFixup(onPatched: patch =>
+        {
+            foreach (var command in patch.Section.Search("^interface ", "^no shutdown$"))
+            {
+                var section = command.Parent!;
+                command.RemoveSelf();
+                patch.Section.Add(section.Command).Add("no shutdown");
+
+                if (section.Count == 0)
+                    section.RemoveSelf();
+            }
+        });
+
+        var patch = PatchWithFixups("interface Gi0/1\n shutdown\n", "interface Gi0/1\n ip address 10.0.0.1 255.255.255.0\nrouter ospf 1\n network 10.0.0.0 0.0.0.255 area 0\n", fixup);
+
+        Assert.That(patch.ToString(), Is.EqualTo("""
+              interface Gi0/1
+            >  ip address 10.0.0.1 255.255.255.0
+            > router ospf 1
+            >  network 10.0.0.0 0.0.0.255 area 0
+            > interface Gi0/1
+            >  no shutdown
+
+            """));
+        Assert.That(patch.SectionMatch.Keys, Is.EquivalentTo(patch.Section.Descendants()));
+        Assert.That(patch.AppliedFixups, Has.Count.EqualTo(1));
+    }
+
+    [Test(Description = "The built-in fixups can be left out")]
+    public void PatchFixupBuiltIn01()
+    {
+        var comparison = ConfigurationSection.Compare(ConfigurationSection.Parse("access-list 10 permit 10.0.0.1\naccess-list 10 permit 10.0.0.2\n"), ConfigurationSection.Parse("access-list 10 permit 10.0.0.1\n"));
+        var options = new PatchOptions { Fixups = [.. PatchFixups.BuiltIn.Where(fixup => fixup is not NumberedAccessListFixup)] };
+
+        Assert.That(comparison.Patch().Section.ToString(), Is.EqualTo("no access-list 10\naccess-list 10 permit 10.0.0.1\n".Replace("\n", Environment.NewLine)));
+        Assert.That(comparison.Patch(options).Section.ToString(), Is.EqualTo($"no access-list 10 permit 10.0.0.2{Environment.NewLine}"));
+        Assert.That(comparison.Patch(options).AppliedFixups, Is.Empty);
+    }
+
+    [Test(Description = "The changes of a certificate are recorded once, and not for each line")]
+    public void PatchFixupCertificate01()
+    {
+        var patch = PatchWithFixups("crypto pki certificate chain TEST\n certificate 01\n  30820001\n  30820002\n  quit\n", "crypto pki certificate chain TEST\n certificate 01\n  30820003\n  30820004\n  quit\n");
+
+        Assert.That(patch.AppliedFixups.Select(item => item.ToString()), Is.EqualTo(new[]
+        {
+            @"CertificateFixup: \crypto pki certificate chain TEST\certificate 01 removed and added again because of \crypto pki certificate chain TEST\certificate 01\30820003",
+            @"CertificateFixup: \crypto pki certificate chain TEST\certificate 01 3 commands not removed"
+        }));
+    }
+
+    [Test]
+    public void PatchFixupInvalid01()
+    {
+        var other = ConfigurationSection.Parse("a\n");
+
+        Assert.Throws<ArgumentException>(() => PatchWithFixups("a\n", "", new TestPatchFixup(removed => removed.Restore(other[0]))));
+        Assert.Throws<ArgumentException>(() => PatchWithFixups("a\n", "", new TestPatchFixup(removed => removed.Recreate(other[0]))));
+        Assert.Throws<ArgumentNullException>(() => ConfigurationSection.Compare(other, other).Patch(null!));
+    }
 }

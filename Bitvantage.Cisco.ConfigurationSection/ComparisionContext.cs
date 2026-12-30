@@ -38,7 +38,7 @@ namespace Bitvantage.Cisco
         /// <summary>
         /// Writes the configuration with a marker before each line, which is &lt; for the first configuration, &gt; for the second configuration, and a space for both
         /// </summary>
-        public override string ToString()
+        public sealed override string ToString()
         {
             var stringBuilder = new StringBuilder();
 

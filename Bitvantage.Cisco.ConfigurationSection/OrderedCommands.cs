@@ -5,23 +5,18 @@
    Licensed under the MIT License. See LICENSE.md in the root of the repository for the full license text.
 */
 
-using System.Text.RegularExpressions;
-
 namespace Bitvantage.Cisco
 {
     /// <summary>
     /// Identifies the commands that a device evaluates in order, such as the entries of an access list.
     /// The order of all other commands does not change how a device behaves.
     /// </summary>
-    internal static partial class OrderedCommands
+    internal static class OrderedCommands
     {
         // a device uses the first entry that matches a packet
         private static readonly string[] OrderedParentPrefixes = { "ip access-list ", "ipv6 access-list ", "mac access-list ", "arp access-list " };
 
         private const string PolicyMapPrefix = "policy-map ";
-
-        [GeneratedRegex(@"^access-list \d+$")]
-        private static partial Regex NumberedAccessListRegex { get; }
 
         // the entries of these lists are top level commands, which start with the name of the list
         private static readonly string[] TopLevelListPrefixes = { "access-list ", "ip as-path access-list ", "ip community-list ", "ip extcommunity-list ", "ip large-community-list " };
@@ -37,15 +32,6 @@ namespace Bitvantage.Cisco
         public static bool HasTextLines(string command)
         {
             return command.StartsWith("certificate ", StringComparison.Ordinal) || command is "key-string" or "http-raw-request";
-        }
-
-        /// <summary>
-        /// Determines if removing one command of a group removes all of them.
-        /// On IOS, 'no access-list 10 permit any' removes access list 10.
-        /// </summary>
-        public static bool IsRemovedAsGroup(string group)
-        {
-            return NumberedAccessListRegex.IsMatch(group);
         }
 
         /// <summary>

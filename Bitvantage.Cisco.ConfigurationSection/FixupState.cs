@@ -120,11 +120,11 @@ internal class FixupState
         {
             fixup.OnParsed(configuration);
 
-            // most fixups do not change most configurations, and this is much faster than comparing them
-            if (HaveSameCommands(originalConfiguration, configuration))
+            var descriptions = ConfigurationDifference.Describe(originalConfiguration, configuration);
+            if (descriptions.Count == 0)
                 continue;
 
-            RecordDifferences(fixup, originalConfiguration, configuration);
+            AppliedFixups.AddRange(descriptions.Select(description => new AppliedFixup(fixup, null, description)));
             originalConfiguration = configuration.CloneSelf(configuration);
         }
     }
@@ -142,77 +142,6 @@ internal class FixupState
     public string GetChildIndention(ConfigurationSection section)
     {
         return section.LastCommandIndention ?? _defaultIndention;
-    }
-
-    /// <summary>
-    ///     Records what a fixup removed, added, and moved. This includes comments and the text of banners, which are ignored when configurations are compared.
-    /// </summary>
-    private void RecordDifferences(ConfigurationFixup fixup, ConfigurationSection originalConfiguration, ConfigurationSection configuration)
-    {
-        var (removedSections, remainingOriginalPaths) = FindMissingSections(originalConfiguration, configuration);
-        var (addedSections, remainingPaths) = FindMissingSections(configuration, originalConfiguration);
-
-        foreach (var section in removedSections)
-            AppliedFixups.Add(new AppliedFixup(fixup, null, $"removed {section.Path}"));
-
-        foreach (var section in addedSections)
-            AppliedFixups.Add(new AppliedFixup(fixup, null, $"added {section.Path}"));
-
-        if (!remainingOriginalPaths.SequenceEqual(remainingPaths))
-            AppliedFixups.Add(new AppliedFixup(fixup, null, "changed the order of the commands"));
-    }
-
-    /// <summary>
-    ///     Finds the sections of one configuration that are not in another one
-    /// </summary>
-    /// <returns>The missing sections, without the children of a section that is also missing, and the paths of all of the other sections</returns>
-    private static (List<ConfigurationSection> MissingSections, List<string> RemainingPaths) FindMissingSections(ConfigurationSection configuration, ConfigurationSection otherConfiguration)
-    {
-        // the same path can be repeated
-        var otherPathCounts = otherConfiguration
-            .Descendants()
-            .GroupBy(GetFullPath)
-            .ToDictionary(group => group.Key, group => group.Count());
-
-        var missingSections = new List<ConfigurationSection>();
-        var allMissingSections = new HashSet<ConfigurationSection>();
-        var remainingPaths = new List<string>();
-
-        foreach (var section in configuration.Descendants())
-        {
-            var path = GetFullPath(section);
-            var otherPathCount = otherPathCounts.GetValueOrDefault(path);
-
-            if (otherPathCount > 0)
-            {
-                otherPathCounts[path] = otherPathCount - 1;
-                remainingPaths.Add(path);
-                continue;
-            }
-
-            allMissingSections.Add(section);
-
-            if (!allMissingSections.Contains(section.Parent!))
-                missingSections.Add(section);
-        }
-
-        return (missingSections, remainingPaths);
-    }
-
-    /// <summary>
-    ///     Gets the path of a section, with all of the text if it is a banner or a macro
-    /// </summary>
-    private static string GetFullPath(ConfigurationSection section)
-    {
-        return section.Line == section.Command ? section.Path : $"{section.Path}\n{section.Line}";
-    }
-
-    private static bool HaveSameCommands(ConfigurationSection first, ConfigurationSection second)
-    {
-        return first
-            .Descendants()
-            .Select(section => (section.Line, section.Depth))
-            .SequenceEqual(second.Descendants().Select(section => (section.Line, section.Depth)));
     }
 
     /// <summary>
