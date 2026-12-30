@@ -51,7 +51,7 @@ namespace Bitvantage.Cisco
         /// </summary>
         public ComparisionContext CommonToBoth()
         {
-            return GenerateDeltaSection(SectionMembership.First | SectionMembership.Second);
+            return GenerateDeltaSection(SectionMembership.Both);
         }
 
         /// <summary>
@@ -172,7 +172,7 @@ namespace Bitvantage.Cisco
                 // new commands are added to the end, so the commands that belong after a new command have to be moved
                 var sectionsAfterNew = orderedGroup
                     .SkipWhile(section => Merged.SectionMatch[section] != SectionMembership.Second)
-                    .Where(section => Merged.SectionMatch[section] == (SectionMembership.First | SectionMembership.Second))
+                    .Where(section => Merged.SectionMatch[section] == SectionMembership.Both)
                     .ToList();
 
                 // when the entries can only be removed together, all of them have to be added again

@@ -145,7 +145,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     // TODO: should be Text or Value? It can be more than one line after all...
     // TODO: Should you be able to update this? I mean why not right?
-    public string? Line { get; }
+    public string? Line { get; private init => field = NormalizeLineEndings(value); }
 
     public ConfigurationSection? Parent { get; internal set; }
 
@@ -189,7 +189,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     internal ConfigurationSection(ConfigurationSection? parent, string? line, int additionalIndention)
     {
         Parent = parent;
-        Line = NormalizeLineEndings(line);
+        Line = line;
         AdditionalIndention = additionalIndention;
     }
 
@@ -1263,7 +1263,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
                 {
                     var matchingSection = parent.Destination._children[matchingIndexes[sourceIndex]];
-                    matchTypes[matchingSection] = SectionMembership.First | SectionMembership.Second;
+                    matchTypes[matchingSection] = SectionMembership.Both;
 
                     if (sourceSections[sourceIndex]._children.Count > 0)
                         parents.Enqueue((sourceSections[sourceIndex], matchingSection));
@@ -1289,7 +1289,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 if (matchingIndexes[sourceIndex] >= 0)
                 {
                     destinationNode = destinationNodes[matchingIndexes[sourceIndex]];
-                    matchTypes[destinationNode.Value] = SectionMembership.First | SectionMembership.Second;
+                    matchTypes[destinationNode.Value] = SectionMembership.Both;
                 }
                 else
                 {
