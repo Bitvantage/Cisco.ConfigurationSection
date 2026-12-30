@@ -3737,4 +3737,21 @@ public class Tests
 
         Assert.That(((InterfaceSection)ConfigurationSection.Parse(configuration.ToString(), SpecializedOptions)[0]).Description, Is.EqualTo(section.Description));
     }
+
+    [Test(Description = "Comments stay in order, even if the second one is indented more")]
+    public void Comment06()
+    {
+        var configuration = ConfigurationSection.Parse("a\n b\n! one\n  ! two\nc\n");
+
+        Assert.That(configuration.Descendants().Select(section => section.Path), Is.EqualTo(new[] { @"\a", @"\a\b", @"\! one", @"\! two", @"\c" }));
+    }
+
+    [Test(Description = "A comment stays in its section when the command after it is removed")]
+    public void Comment07()
+    {
+        var configuration = ConfigurationSection.Parse("interface A\n mtu 9216\n! note\n shutdown\nvlan 10\n");
+        configuration["interface A"].Remove("shutdown");
+
+        Assert.That(configuration.ToString(), Is.EqualTo("interface A\n mtu 9216\n ! note\nvlan 10\n".Replace("\n", Environment.NewLine)));
+    }
 }

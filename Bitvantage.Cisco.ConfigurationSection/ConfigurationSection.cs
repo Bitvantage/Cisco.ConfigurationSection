@@ -1295,6 +1295,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         // the line after the comments that are being parsed
         var nextCommandPosition = -1;
         var nextCommandLevel = 0;
+        var previousCommentLevel = 0;
 
         while (position < configuration.Length)
         {
@@ -1330,9 +1331,14 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             if (StartsWithCommentCharacter(command))
             {
                 if (nextCommandPosition < position)
+                {
                     (nextCommandPosition, nextCommandLevel) = FindNextCommand(configuration, position);
+                    previousCommentLevel = int.MaxValue;
+                }
 
-                indentionLevel = Math.Max(indentionLevel, nextCommandLevel);
+                // comments stay in order, so a comment cannot go back to a section that the comment before it is not in
+                indentionLevel = Math.Max(Math.Min(indentionLevel, previousCommentLevel), nextCommandLevel);
+                previousCommentLevel = indentionLevel;
             }
 
             var parentIndex = FindParentIndex(openSections, indentionLevel, command);
@@ -1761,6 +1767,15 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     Determines if this is a comment that is written the way it was parsed, which is without any indention.
+    ///     Without a command after it, it would belong to another section when the text is parsed again.
+    /// </summary>
+    private bool IsWrittenWithoutIndention()
+    {
+        return _isUnindentedComment && Parent!._children.FindIndex(Parent.IndexOf(this) + 1, sibling => !sibling.IsComment) >= 0;
+    }
+
+    /// <summary>
     ///     Writes this section and everything below it as the text of a configuration
     /// </summary>
     public override string ToString()
@@ -1775,8 +1790,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         foreach (var section in Descendants())
         {
             // collect the indention of each parent, up to this section or a top level command
-            for (var current = section; !section._isUnindentedComment && current != this && !current.Parent!.IsRoot; current = current.Parent)
+            for (var current = section; current != this && !current.Parent!.IsRoot; current = current.Parent)
                 indentions.Push(current.Indention);
+
+            if (section.IsWrittenWithoutIndention())
+                indentions.Clear();
 
             while (indentions.TryPop(out var indention))
                 output.Append(indention);
