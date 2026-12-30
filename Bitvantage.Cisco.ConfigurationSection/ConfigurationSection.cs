@@ -677,7 +677,8 @@ public class ConfigurationSection : IList<ConfigurationSection>
     public SectionMatchGroup[] Match([StringSyntax(StringSyntaxAttribute.Regex)] params string[] patterns)
     {
         var regex = patterns
-            .Select(item => new Regex(item, RegexOptions.Compiled))
+            // these are only used once, so compiling them would take longer than matching them
+            .Select(item => new Regex(item))
             .ToArray();
 
         var matches = SearchChildren(regex, _children);
