@@ -55,7 +55,7 @@ internal static partial class TextCommands
     private static Match? MatchText(string command, bool isTopLevel)
     {
         // most commands do not have text, and this is faster than the regular expressions
-        if (!command.Contains(DisplayedEndOfText, StringComparison.Ordinal) && !command.Contains('\x03') && !command.StartsWith("banner", StringComparison.Ordinal))
+        if (command.AsSpan().IndexOfAny('^', '\x03') < 0 && !command.StartsWith("banner", StringComparison.Ordinal))
             return null;
 
         var match = DelimitedCommandRegex.Match(command);
