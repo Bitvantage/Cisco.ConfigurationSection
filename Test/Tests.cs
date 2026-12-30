@@ -1831,4 +1831,18 @@ public class Tests
         Assert.That(configuration.TryRemove("interface Gi0/4"), Is.True);
         Assert.That(configuration.Contains("interface Gi0/4"), Is.False);
     }
+
+    [Test]
+    public void GetOrAdd01()
+    {
+        var configuration = ConfigurationSection.Parse("interface Gi0/1\n speed 100\ninterface Gi0/2\n");
+
+        Assert.That(configuration.GetOrAdd("interface Gi0/1"), Is.SameAs(configuration["interface Gi0/1"]));
+        Assert.That(configuration["interface Gi0/1"].GetOrAdd("speed 100"), Is.SameAs(configuration["interface Gi0/1"]["speed 100"]));
+        Assert.That(configuration.Descendants().Count(), Is.EqualTo(3));
+
+        // a section with the same name as a sibling is still added as a child
+        Assert.That(configuration["interface Gi0/1"].GetOrAdd("interface Gi0/2").Path, Is.EqualTo(@"\interface Gi0/1\interface Gi0/2"));
+        Assert.That(configuration.GetOrAdd("vlan 10").Parent, Is.SameAs(configuration));
+    }
 }

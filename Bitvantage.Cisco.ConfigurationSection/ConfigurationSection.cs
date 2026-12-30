@@ -539,8 +539,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     public ConfigurationSection GetOrAdd(string line, int additionalIndentation)
     {
         // search for existing item
-        var section = Parent?
-            ._children.FirstOrDefault(item => item.Line == line);
+        var section = _children.FirstOrDefault(item => item.Line == line);
 
         // if there is an existing item, return it
         if (section != null)
