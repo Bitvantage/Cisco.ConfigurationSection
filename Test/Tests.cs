@@ -3845,4 +3845,18 @@ public class Tests
 
         Assert.That(configuration.ToString(), Is.EqualTo("interface A\n   shutdown\ninterface B\n   shutdown\ninterface C\n   shutdown\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "A comment lines up with the command that a fixup inserts before it")]
+    public void FixupInsert21()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "! two")
+                line.InsertBefore("shutdown");
+        });
+
+        var configuration = ParseWithFixups("interface A\n ! one\n   ! two\nvlan 10\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("interface A\n ! one\n shutdown\n ! two\nvlan 10\n".Replace("\n", Environment.NewLine)));
+    }
 }

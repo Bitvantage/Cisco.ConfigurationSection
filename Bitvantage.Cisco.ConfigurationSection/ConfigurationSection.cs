@@ -1529,6 +1529,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <param name="options">The options that the configuration is parsed with</param>
     private void AddParsedComment(string command, string? sourceIndention, int indentionLevel, string defaultIndention, ConfigurationOptions options)
     {
+        // a comment that is indented more than the command before it looks like its child, which happens when a fixup inserts that command
+        if (_children.Count > 0 && !_children[^1].IsComment && sourceIndention?.Length > indentionLevel + _children[^1].Indention.Length)
+            sourceIndention = null;
+
         // the whitespace can only be kept if it is more than what this section has, or if there is none
         if (sourceIndention?.Length > indentionLevel && !IsRoot)
             AddParsedSection(command, sourceIndention[indentionLevel..], options);
