@@ -1388,7 +1388,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             return parentIndex;
 
         // the quit command that closes a certificate is indented more than the certificate, but it is not a child of its last line
-        var certificateIndex = openSections.FindLastIndex(parentIndex, openSection => openSection.Section.Command.StartsWith("certificate ", StringComparison.Ordinal));
+        var certificateIndex = openSections.FindLastIndex(parentIndex, openSection => OrderedCommands.IsCertificate(openSection.Section.Command));
 
         return certificateIndex < 0 ? parentIndex : certificateIndex;
     }

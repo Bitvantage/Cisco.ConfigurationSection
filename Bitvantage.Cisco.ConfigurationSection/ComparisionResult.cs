@@ -159,6 +159,15 @@ namespace Bitvantage.Cisco
 
             foreach (var orderedGroup in orderedGroups)
             {
+                // a certificate cannot be changed, so it has to be removed and added again
+                if (OrderedCommands.IsCertificate(orderedGroup.Key.Parent!.Command))
+                {
+                    if (Merged.SectionMatch.GetValueOrDefault(orderedGroup.Key.Parent) == SectionMembership.Both && orderedGroup.Any(section => Merged.SectionMatch[section] != SectionMembership.Both))
+                        sectionsToMove.Add(orderedGroup.Key.Parent);
+
+                    continue;
+                }
+
                 // new commands are added to the end, so the commands that belong after a new command have to be moved
                 var sectionsAfterNew = orderedGroup
                     .SkipWhile(section => Merged.SectionMatch[section] != SectionMembership.Second)
@@ -182,6 +191,14 @@ namespace Bitvantage.Cisco
         private string? GetRemovalCommand(ConfigurationSection section)
         {
             var command = section.Command;
+
+            // the text of a certificate is removed together with the certificate
+            if (OrderedCommands.IsCertificate(section.Parent!.Command))
+                return null;
+
+            // a banner is removed by its type
+            if (command.StartsWith("banner ", StringComparison.Ordinal))
+                return $"no {string.Join(' ', command.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries).Take(2))}";
 
             // these mark the end of the configuration, a certificate, or a section such as an address family, and cannot be negated
             if (command is "end" or "quit" || command.StartsWith("exit", StringComparison.Ordinal))

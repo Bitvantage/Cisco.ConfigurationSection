@@ -24,6 +24,14 @@ namespace Bitvantage.Cisco
         private const string AccessListPrefix = "access-list ";
 
         /// <summary>
+        /// Determines if the children of a command are the text of a certificate, and not commands
+        /// </summary>
+        public static bool IsCertificate(string command)
+        {
+            return command.StartsWith("certificate ", StringComparison.Ordinal);
+        }
+
+        /// <summary>
         /// Determines if removing one command of a group removes all of them.
         /// On IOS, 'no access-list 10 permit any' removes access list 10.
         /// </summary>
@@ -48,6 +56,10 @@ namespace Bitvantage.Cisco
 
                 return nameEndIndex < 0 ? command : command[..nameEndIndex];
             }
+
+            // the lines of a certificate are a single value
+            if (IsCertificate(parent.Command))
+                return parent.Command;
 
             // an entry with a sequence number is ordered by the number, and not by where it is in the configuration
             if (char.IsDigit(command[0]))

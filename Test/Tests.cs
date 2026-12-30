@@ -3316,4 +3316,34 @@ public class Tests
         Assert.Throws<InvalidOperationException>(() => copy.Update(Enumerable.Range(1, 100).Select(number => number * 2)));
         Assert.That(configuration.ToString(), Is.EqualTo(text));
     }
+
+    [Test(Description = "The text of a certificate is not a list of commands")]
+    public void ComparePatchCertificate01()
+    {
+        var first = ConfigurationSection.Parse("crypto pki certificate chain TEST\n certificate 01\n  30820001 AAAA0001\n  30820002 AAAA0002\n  \tquit\n certificate ca 02\n  30820003 AAAA0003\n  \tquit\n");
+        var second = ConfigurationSection.Parse("crypto pki certificate chain TEST\n certificate 01\n  30820001 AAAA0001\n  BB820009 AAAA0009\n  30820002 AAAA0002\n  \tquit\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().ToString(), Is.EqualTo("""
+              crypto pki certificate chain TEST
+            <  no certificate ca 02
+            <  no certificate 01
+              crypto pki certificate chain TEST
+            >  certificate 01
+            >   30820001 AAAA0001
+            >   BB820009 AAAA0009
+            >   30820002 AAAA0002
+            >   quit
+
+            """));
+
+        Assert.That(ConfigurationSection.Compare(first, ConfigurationSection.Parse("")).Patch().ToString(), Is.EqualTo("""
+            < crypto pki certificate chain TEST
+            <  no certificate ca 02
+            <  no certificate 01
+            < no crypto pki certificate chain TEST
+
+            """));
+
+        Assert.That(ConfigurationSection.Compare(first, first).Patch().Section, Is.Empty);
+    }
 }
