@@ -18,8 +18,11 @@ public class BannerFixup : PatchFixup
     /// <inheritdoc />
     public override void OnRemove(RemovedCommand removed)
     {
-        if (TextCommands.GetName(removed.Command, removed.ParentCommand == null) is { } name)
-            removed.Replace($"no {name}");
+        if (TextCommands.GetName(removed.Command, removed.ParentCommand == null) is not { } name)
+            return;
+
+        // the banner of an authentication proxy is only removed when the command has a text, but it can be any text
+        removed.Replace(name.StartsWith("ip ", StringComparison.Ordinal) ? $"no {name} ^x^" : $"no {name}");
     }
 
     /// <inheritdoc />

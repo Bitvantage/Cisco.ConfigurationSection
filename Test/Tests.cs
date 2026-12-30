@@ -3432,7 +3432,7 @@ public class Tests
         Assert.That(configuration.TryAdd(configuration[1].Line!), Is.False);
 
         var patch = ConfigurationSection.Compare(configuration, ConfigurationSection.Parse("hostname a\nvlan 10\nend\n")).Patch();
-        Assert.That(patch.Section.Single().Command, Is.EqualTo($"no {command[..^(delimiter.Length + 1)]}"));
+        Assert.That(patch.Section.Single().Command, Does.StartWith($"no {command[..^(delimiter.Length + 1)]}"));
     }
 
     [Test(Description = "Some commands in a section also have text")]
@@ -4475,5 +4475,13 @@ public class Tests
         // the schedule can be changed on its own, and nothing is added again when the operation is removed
         Assert.That(PatchWithFixups(first, first.Replace("schedule 1 life forever", "schedule 1 life 60")).Section.ToString(), Is.EqualTo("no ip sla schedule 1 life forever start-time now\nip sla schedule 1 life 60 start-time now\n".Replace("\n", Environment.NewLine)));
         Assert.That(PatchWithFixups(first, other).Section.ToString(), Is.EqualTo("no ip sla reaction-configuration 1 react timeout threshold-type immediate\nno ip sla schedule 1 life forever start-time now\nno ip sla 1\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "The device ignores the command when it does not have a text")]
+    public void PatchFixupBanner01()
+    {
+        var patch = PatchWithFixups("ip admission auth-proxy-banner http ^C\nline one\nline two\n^C\naaa authentication banner ^Ctext^C\n", "");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo("no aaa authentication banner\nno ip admission auth-proxy-banner http ^x^\n".Replace("\n", Environment.NewLine)));
     }
 }
