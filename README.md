@@ -50,18 +50,22 @@ configuration
 └── ip route 100.0.0.0 255.255.255.0 gigabitEthernet 0/1
 ```
 
-### Programicly Building a Configuration
+### Programmatically Building a Configuration
 A ConfigurationSection section, more or less, acts as a list that contains children, when you add a child node to a node, the added node is returned.
 ```csharp
-var configuration = new ConfigurationSection()
+var configuration = new ConfigurationSection();
+
+configuration
     .Add("interface GigabitEthernet0/1")
-    .Add("ip address 192.168.1.1 255.255.255.0").Parent
-    .Add("speed 1000").Parent
-    .Add("duplex full").Root
+    .Add("ip address 192.168.1.1 255.255.255.0").Parent!
+    .Add("speed 1000").Parent!
+    .Add("duplex full");
+
+configuration
     .Add("interface GigabitEthernet0/2")
-    .Add("ip address 192.168.1.2 255.255.255.0").Parent
-    .Add("speed 1000").Parent
-    .Add("duplex full")  
+    .Add("ip address 192.168.1.2 255.255.255.0").Parent!
+    .Add("speed 1000").Parent!
+    .Add("duplex full");
 ```
 
 ### Updating a Node
