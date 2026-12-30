@@ -27,7 +27,13 @@ internal static partial class TextCommands
     private const string EndOfText = "\x03";
 
     // the delimiters that can be used instead of ^C, in order of preference
-    private const string TypedDelimiters = "#@~$%|=+*";
+    // these characters are not in the list, since they are not read as a delimiter everywhere:
+    // ? shows the help, and spaces and tabs are skipped or complete a command
+    // ! starts a comment, " starts a quoted string, | and ; have a meaning on NX-OS, and $ starts a variable such as $(hostname)
+    // % starts an error message, and > ends a prompt, which programs that read the output of a device look for
+    // ~ at the start of a line is the escape character of an SSH client
+    // # also ends a prompt, but it is a common delimiter, so it is only used when most of the others are not possible
+    private const string TypedDelimiters = "^@*+=/:,#-";
 
     /// <summary>
     ///     Finds the end of the text of a command
@@ -86,15 +92,13 @@ internal static partial class TextCommands
         if (removePastedDelimiters && text.AsSpan().TrimStart('C') is ['\r' or '\n', ..] textWithoutLetters)
             text = textWithoutLetters.ToString();
 
-        var delimiterIndex = TypedDelimiters.AsSpan().IndexOfAnyExcept(text);
+        // a ^ before text that starts with a C looks like ^C
+        foreach (var delimiter in TypedDelimiters)
+            if (!text.Contains(delimiter) && !(delimiter == '^' && text.StartsWith('C')))
+                return $"{parts.Name} {delimiter}{text}{delimiter}";
 
         // every one of them is in the text
-        if (delimiterIndex < 0)
-            return line;
-
-        var delimiter = TypedDelimiters[delimiterIndex];
-
-        return $"{parts.Name} {delimiter}{text}{delimiter}";
+        return line;
     }
 
     /// <summary>

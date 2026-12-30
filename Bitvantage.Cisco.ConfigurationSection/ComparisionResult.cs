@@ -70,7 +70,7 @@ namespace Bitvantage.Cisco
         /// The access list is incomplete while the patch is applied.
         /// </para>
         /// <para>
-        /// A device displays the delimiter of a banner as ^C, but reads a ^C that is pasted as a ^ followed by the letter C. The new banners in a patch have a different delimiter, such as #.
+        /// A device displays the delimiter of a banner as ^C, but reads a ^C that is pasted as a ^ followed by the letter C. The new banners in a patch have a different delimiter, such as ^.
         /// </para>
         /// <para>
         /// Removing a command can also remove other commands on the device. For example, 'no neighbor 10.0.0.1 remote-as 65001' removes every command of that neighbor, and the patch does not add them again.

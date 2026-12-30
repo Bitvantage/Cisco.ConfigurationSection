@@ -128,13 +128,13 @@ var isAdded = configuration.TryAdd("ip routing");
 A command cannot start with whitespace, since the parent of the node decides how the command is indented. Only commands with text, such as banners and macros, can have more than one line. The text after the first line can start with whitespace, and has to end with the closing delimiter.
 ```csharp
 configuration.Add("""
-    banner motd #
+    banner motd ^
        Authorized access only
-    #
+    ^
     """);
 ```
 
-A device displays the delimiter of every banner as ^C, no matter which character was typed. When that output is pasted back, the device uses the ^ character as the delimiter and adds the letter C to the text. The ToString() method replaces ^C with a delimiter that can be typed, such as #. It also removes a first line that only has the letter C, which is left from pasting the banner before.
+A device displays the delimiter of every banner as ^C, no matter which character was typed. When that output is pasted back, the device uses the ^ character as the delimiter and adds the letter C to the text. The ToString() method replaces ^C with a delimiter that can be typed. This is ^ unless the text contains that character or starts with the letter C. It also removes a first line that only has the letter C, which is left from pasting the banner before.
 
 ### Copying a Node to Another Configuration
 A node is copied when it is added to another node, and the new copy is returned. The Add() method adds the copy to the node that it is called on. The AddWithAncestors() method adds the copy to the same place that the original has in its own configuration, and creates the parents that are missing.

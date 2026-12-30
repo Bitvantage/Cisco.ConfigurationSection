@@ -1858,7 +1858,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     /// <remarks>
     ///     A device displays the delimiter of a banner as ^C, but it does not read a ^C that is pasted as one character.
-    ///     Such a banner is written with a delimiter that can be typed, such as #, and without the lines of the letter C that are left from pasting it before.
+    ///     Such a banner is written with a delimiter that can be typed, such as ^, and without the lines of the letter C that are left from pasting it before.
     /// </remarks>
     public override string ToString()
     {

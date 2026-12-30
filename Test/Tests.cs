@@ -1168,7 +1168,7 @@ public class Tests
 
         
         // the ^C delimiter cannot be typed, so it is written as another character, without the C that was added when the banner was pasted
-        Assert.That(section.ToString(), Is.EqualTo(TestData.RouterConfiguration01.Replace("^CC", "#").Replace("^C", "#") + Environment.NewLine));
+        Assert.That(section.ToString(), Is.EqualTo(TestData.RouterConfiguration01.Replace("^CC", "^").Replace("^C", "^") + Environment.NewLine));
     }
 
     [Test(Description = "Blank leading lines are ignored")]
@@ -3290,7 +3290,7 @@ public class Tests
 
         Assert.That(section.Line, Is.EqualTo(command.TrimEnd().Replace("\n", Environment.NewLine)));
         Assert.That(configuration.GetOrAdd(command), Is.SameAs(section));
-        Assert.That(ConfigurationSection.Parse(configuration.ToString()).Select(item => item.Line), Is.EqualTo(configuration.Select(item => item.Line!.Replace("^C", "#"))));
+        Assert.That(ConfigurationSection.Parse(configuration.ToString()).Select(item => item.Line), Is.EqualTo(configuration.Select(item => item.Line!.Replace("^C", "^"))));
 
         // the text is only recognized at the top level
         Assert.Throws<ArgumentException>(() => configuration["vlan 10"].Add(command));
@@ -3427,7 +3427,7 @@ public class Tests
         var configuration = ConfigurationSection.Parse(text);
 
         Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { "hostname a", command, "vlan 10", "end" }));
-        Assert.That(configuration.ToString(), Is.EqualTo(text.Replace(delimiter, "#")));
+        Assert.That(configuration.ToString(), Is.EqualTo(text.Replace(delimiter, "^")));
         Assert.That(ConfigurationSection.Compare(configuration, ConfigurationSection.Parse(configuration.ToString())).Differences().Section, Is.Empty);
         Assert.That(configuration.TryAdd(configuration[1].Line!), Is.False);
 
@@ -3457,7 +3457,7 @@ public class Tests
 
         var configuration = ConfigurationSection.Parse(text);
 
-        Assert.That(configuration.ToString(), Is.EqualTo(text.Replace("^C", "#")));
+        Assert.That(configuration.ToString(), Is.EqualTo(text.Replace("^C", "^")));
         Assert.That(ConfigurationSection.Parse(configuration.ToString()).ToString(), Is.EqualTo(configuration.ToString()));
         Assert.That(configuration.Select(section => section.Count), Is.EqualTo(new[] { 2, 2, 2, 0 }));
 
@@ -3881,16 +3881,16 @@ public class Tests
     {
         var comparison = ConfigurationSection.Compare(ConfigurationSection.Parse("banner motd ^CC\nAuthorized\n^C\n"), ConfigurationSection.Parse("banner motd ^C\nAuthorized\n^C\n"));
 
-        Assert.That(comparison.Patch().ToString(), Is.EqualTo("< no banner motd\n> banner motd #\n> Authorized\n> #\n".Replace("\n", Environment.NewLine)));
+        Assert.That(comparison.Patch().ToString(), Is.EqualTo("< no banner motd\n> banner motd ^\n> Authorized\n> ^\n".Replace("\n", Environment.NewLine)));
     }
 
-    [TestCase("banner motd ^CAuthorized^C", "banner motd #Authorized#")]
+    [TestCase("banner motd ^CAuthorized^C", "banner motd ^Authorized^")]
     [TestCase("banner motd ^Citation^", "banner motd ^Citation^")]
     [TestCase("banner motd \u0003Contact #noc\n\u0003", "banner motd @Contact #noc\n@")]
-    [TestCase("banner motd ^C#@~$%|=+*^C", "banner motd ^C#@~$%|=+*^C")]
+    [TestCase("banner motd ^C^@*+=/:,#-^C", "banner motd ^C^@*+=/:,#-^C")]
     [TestCase("banner motd xAuthorizedx", "banner motd xAuthorizedx")]
-    [TestCase("aaa authentication banner ^C\nAuthorized\n^C", "aaa authentication banner #\nAuthorized\n#")]
-    [TestCase("parameter-map type webauth global\n banner text ^C\nAuthorized\n^C", "parameter-map type webauth global\n banner text #\nAuthorized\n#")]
+    [TestCase("aaa authentication banner ^C\nAuthorized\n^C", "aaa authentication banner ^\nAuthorized\n^")]
+    [TestCase("parameter-map type webauth global\n banner text ^C\nAuthorized\n^C", "parameter-map type webauth global\n banner text ^\nAuthorized\n^")]
     public void ComparePatchDelimiter01(string second, string expected)
     {
         var patch = ConfigurationSection.Compare(new ConfigurationSection(), ConfigurationSection.Parse(second)).Patch();
@@ -3898,13 +3898,13 @@ public class Tests
         Assert.That(patch.Section.ToString(), Is.EqualTo($"{expected}\n".Replace("\n", Environment.NewLine)));
     }
 
-    [TestCase("banner motd ^C\nAuthorized\n^C", "banner motd #\nAuthorized\n#", Description = "The delimiter can be typed")]
-    [TestCase("banner motd ^CC\nAuthorized\n^C", "banner motd #\nAuthorized\n#", Description = "Pasted once")]
-    [TestCase("banner motd ^CCCCC\nAuthorized\n^C", "banner motd #\nAuthorized\n#", Description = "Pasted many times")]
-    [TestCase("banner motd \u0003CC\nAuthorized\n\u0003", "banner motd #\nAuthorized\n#")]
-    [TestCase("banner motd ^CCCNA lab^C", "banner motd #CCNA lab#", Description = "The text starts with the letter")]
-    [TestCase("banner motd ^CCCNA lab\nAuthorized\n^C", "banner motd #CCNA lab\nAuthorized\n#")]
-    [TestCase("banner motd ^CCall #noc^C", "banner motd @Call #noc@")]
+    [TestCase("banner motd ^C\nAuthorized\n^C", "banner motd ^\nAuthorized\n^", Description = "The delimiter can be typed")]
+    [TestCase("banner motd ^CC\nAuthorized\n^C", "banner motd ^\nAuthorized\n^", Description = "Pasted once")]
+    [TestCase("banner motd ^CCCCC\nAuthorized\n^C", "banner motd ^\nAuthorized\n^", Description = "Pasted many times")]
+    [TestCase("banner motd \u0003CC\nAuthorized\n\u0003", "banner motd ^\nAuthorized\n^")]
+    [TestCase("banner motd ^CCCNA lab^C", "banner motd @CCNA lab@", Description = "The text starts with the letter")]
+    [TestCase("banner motd ^CCCNA lab\nAuthorized\n^C", "banner motd @CCNA lab\nAuthorized\n@")]
+    [TestCase("banner motd ^CCall noc@example.com^C", "banner motd *Call noc@example.com*")]
     [TestCase("banner motd #CC\nAuthorized\n#", "banner motd #CC\nAuthorized\n#", Description = "It was not pasted with ^C")]
     [TestCase("banner motd ^Citation^", "banner motd ^Citation^")]
     public void TextToString01(string text, string expected)
