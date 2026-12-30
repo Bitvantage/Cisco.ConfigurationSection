@@ -1241,7 +1241,8 @@ public class ConfigurationSection : IList<ConfigurationSection>
                 var destinationSection = parent.Destination.Add(sourceSection.Line!);
                 matchTypes[destinationSection] = SectionMembership.First;
 
-                parents.Enqueue((sourceSection, destinationSection));
+                if (sourceSection._children.Count > 0)
+                    parents.Enqueue((sourceSection, destinationSection));
             }
 
         // merge the second configuration section
@@ -1251,6 +1252,21 @@ public class ConfigurationSection : IList<ConfigurationSection>
         {
             var sourceSections = GetCommands(parent.Source).ToList();
             var matchingIndexes = FindMatchingIndexes(parent.Source, sourceSections, parent.Destination);
+
+            // when every section has a match there is nothing to add
+            if (Array.IndexOf(matchingIndexes, -1) < 0)
+            {
+                for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
+                {
+                    var matchingSection = parent.Destination._children[matchingIndexes[sourceIndex]];
+                    matchTypes[matchingSection] = SectionMembership.First | SectionMembership.Second;
+
+                    if (sourceSections[sourceIndex]._children.Count > 0)
+                        parents.Enqueue((sourceSections[sourceIndex], matchingSection));
+                }
+
+                continue;
+            }
 
             // new sections are added to a linked list, since adding each of them to the children would move all of the children after it
             var destinationSections = new LinkedList<ConfigurationSection>(parent.Destination._children);
@@ -1293,18 +1309,17 @@ public class ConfigurationSection : IList<ConfigurationSection>
                     matchTypes[newSection] = SectionMembership.Second;
                 }
 
-                parents.Enqueue((sourceSection, destinationNode.Value));
                 previousNode = destinationNode;
+
+                if (sourceSection._children.Count > 0)
+                    parents.Enqueue((sourceSection, destinationNode.Value));
 
                 if (group != null)
                     previousGroupNodes[group] = destinationNode;
             }
 
-            if (destinationSections.Count > parent.Destination._children.Count)
-            {
-                parent.Destination._children.Clear();
-                parent.Destination._children.AddRange(destinationSections);
-            }
+            parent.Destination._children.Clear();
+            parent.Destination._children.AddRange(destinationSections);
         }
 
         return new ComparisionResult(new ComparisionContext(mergedSection, matchTypes));
@@ -1341,6 +1356,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         }
 
         var matchingIndexes = new int[sourceSections.Count];
+        var isOrdered = false;
 
         for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
         {
@@ -1352,7 +1368,12 @@ public class ConfigurationSection : IList<ConfigurationSection>
             // the next section with the same line matches the next child with the same line
             if (matchingIndex >= 0)
                 firstIndexes[line] = nextIndexes[matchingIndex];
+
+            isOrdered = isOrdered || OrderedCommands.GetGroup(source, sourceSections[sourceIndex].Command) != null;
         }
+
+        if (!isOrdered)
+            return matchingIndexes;
 
         // when the order matters, a section that moved is not a match
         var orderedGroups = Enumerable.Range(0, sourceSections.Count)
