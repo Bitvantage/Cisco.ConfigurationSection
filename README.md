@@ -114,7 +114,7 @@ foreach (var configurationSection in configuration.Search("^interface GigabitEth
 ### Getting a Child Node By Exact Name
 ```csharp
 // gets the first matching child node; throws an exception if the node does not exist
-var childNode1 = configurationSection["spanning-tree mode rapid-pvst"]
+var childNode1 = configurationSection["spanning-tree mode rapid-pvst"];
 
 // tries to get the first matching child node
 var success = configurationSection.TryGet("spanning-tree mode rapid-pvst", out var childNode2);
@@ -124,7 +124,7 @@ var success = configurationSection.TryGet("spanning-tree mode rapid-pvst", out v
 To find nodes by exact match use the Find() method. Multiple names can be specified, which correspond to the node path.
 
 ```csharp
-var matchingNodes = configurationSection.Find("interface GigabitEtherne1/0","ip address 10.255.0.4 255.255.255.254");
+var matchingNodes = configurationSection.Find("interface GigabitEthernet1/0","ip address 10.255.0.4 255.255.255.254");
 ```
 
 ### Searching Child Nodes by Regular Expression
@@ -132,19 +132,19 @@ To search for nodes by a regular expression use the Search() method. Multiple re
 
 For example to find GigabitEthernet interfaces that have an IPv4 address set:
 ```csharp
-var matchingNodes = configurationSection.Search(@"^interface GigabitEthernet\d+/\d+","^ip address \d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3} \d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$");
+var matchingNodes = configurationSection.Search(@"^interface GigabitEthernet\d+/\d+", @"^ip address \d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3} \d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$");
 ```
 
 ### Matching Child Nodes by Regular Expression
 To find nodes by regular expression and retain the matched groups for future use, use the Match() method. Multiple regular expressions can be specified, which correspond to the path of the node.
 ```csharp
-var sectionMatches = configurationSection.Match(@"^interface (?<interface>GigabitEthernet\d+/\d+)$", @"^ip address (?<network>(?<address>\d+\.\d+\.\d+\.\d+) (?<mask>\d+\.\d+\.\d+\.\d+))$");
+var sectionMatches = configurationSection.Match(@"^interface (?<interface>GigabitEthernet\d+/\d+)$", @"^ip address (?<address>\d+\.\d+\.\d+\.\d+) (?<mask>\d+\.\d+\.\d+\.\d+)$");
 
 var interfaces = sectionMatches
     .Select(item => new
     {
-        Interface = IosInterface.Parse(item.Path[0].Match.Groups["interface"].Value),
-        Address = IPAddress.Parse(item.Match.Groups["address"].Value),
-        Network = Network.Parse(item.Match.Groups["network"].Value)
+        Interface = item.Path[0].Match.Groups["interface"].Value,
+        Address = IPAddress.Parse(item.Match!.Groups["address"].Value),
+        Mask = IPAddress.Parse(item.Match!.Groups["mask"].Value)
     }).ToList();
 ```
