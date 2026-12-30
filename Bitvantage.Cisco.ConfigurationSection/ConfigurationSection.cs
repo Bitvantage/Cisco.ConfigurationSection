@@ -26,10 +26,14 @@ using System.Text.RegularExpressions;
 namespace Bitvantage.Cisco;
 
 [DebuggerDisplay("{DebugHelper,nq}")]
-public class ConfigurationSection : IList<ConfigurationSection>
+public partial class ConfigurationSection : IList<ConfigurationSection>
 {
-    private static readonly Regex HeaderRegex = new(@"^(Current configuration( with default configurations exposed)? : \d+ bytes|Using \d+ out of \d+ bytes)", RegexOptions.Compiled | RegexOptions.ExplicitCapture);
-    private static readonly Regex BannerRegex = new(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
+    [GeneratedRegex(@"^(Current configuration( with default configurations exposed)? : \d+ bytes|Using \d+ out of \d+ bytes)", RegexOptions.ExplicitCapture)]
+    private static partial Regex HeaderRegex { get; }
+
+    [GeneratedRegex(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
+    private static partial Regex BannerRegex { get; }
+
     private readonly List<ConfigurationSection> _children = new();
 
     /// <summary>

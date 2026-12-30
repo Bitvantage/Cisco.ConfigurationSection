@@ -24,10 +24,12 @@ namespace Bitvantage.Cisco
     /// Identifies the commands that a device evaluates in order, such as the entries of an access list.
     /// The order of all other commands does not change how a device behaves.
     /// </summary>
-    internal static class OrderedCommands
+    internal static partial class OrderedCommands
     {
         private static readonly string[] OrderedParentPrefixes = { "ip access-list ", "ipv6 access-list ", "mac access-list ", "arp access-list ", "policy-map " };
-        private static readonly Regex NumberedAccessListRegex = new(@"^access-list \d+$", RegexOptions.Compiled);
+        [GeneratedRegex(@"^access-list \d+$")]
+        private static partial Regex NumberedAccessListRegex { get; }
+
         private const string AccessListPrefix = "access-list ";
 
         /// <summary>
