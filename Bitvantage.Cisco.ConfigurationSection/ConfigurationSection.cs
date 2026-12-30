@@ -695,6 +695,15 @@ public class ConfigurationSection : IList<ConfigurationSection>
             stack.Push(new SectionText(0, root));
             previousIndentionLevel = 0;
 
+            // the banner is complete if the closing delimiter is on the same line as the opening delimiter
+            if (bannerMatch.Groups["text"].Value.Contains(bannerEndDelimiter, StringComparison.Ordinal))
+            {
+                var bannerSection = new ConfigurationSection(root, line, 0);
+                root._children.Add(bannerSection);
+                previousNode = new SectionText(0, bannerSection);
+                configState = ConfigState.Config;
+            }
+
             goto readNextLine;
         }
 

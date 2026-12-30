@@ -1683,4 +1683,14 @@ public class Tests
 
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd  ^C", "hostname x" }));
     }
+
+    [TestCase("banner motd ^CNo access^C")]
+    [TestCase("banner motd #Welcome#")]
+    public void Banner06(string banner)
+    {
+        var configuration = ConfigurationSection.Parse($"hostname x\n{banner}\ninterface Gi0/1\n shutdown\nend\n");
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "hostname x", banner, "interface Gi0/1", "end" }));
+        Assert.That(configuration.Contains("interface Gi0/1", "shutdown"), Is.True);
+    }
 }
