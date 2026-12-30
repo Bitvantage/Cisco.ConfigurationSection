@@ -103,7 +103,7 @@ namespace Bitvantage.Cisco
                 }
 
                 ConfigurationSection sectionToRemove;
-                if (section.Command.StartsWith("no "))
+                if (section.Command.StartsWith("no ", StringComparison.Ordinal))
                     sectionToRemove = parent.Add($"{section.Command[3..]}");
                 else
                     sectionToRemove = parent.Add($"no {section.Command}");

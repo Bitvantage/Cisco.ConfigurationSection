@@ -1657,4 +1657,13 @@ public class Tests
             
             """));
     }
+
+    [Test(Description = "The raw end of text character is ignored by culture sensitive comparisons")]
+    public void Banner03()
+    {
+        var configuration = ConfigurationSection.Parse("banner motd \u0003\nline 1\nline 2\n\u0003\nhostname x\n");
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd \u0003", "hostname x" }));
+        Assert.That(configuration[0].Line, Does.Contain("line 2"));
+    }
 }

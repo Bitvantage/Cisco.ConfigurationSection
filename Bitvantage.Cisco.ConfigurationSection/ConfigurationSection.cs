@@ -649,13 +649,13 @@ public class ConfigurationSection : IList<ConfigurationSection>
                 goto readNextLine;
             }
 
-            if (configState == ConfigState.Start && line.StartsWith("Building configuration..."))
+            if (configState == ConfigState.Start && line.StartsWith("Building configuration...", StringComparison.Ordinal))
             {
                 configState = ConfigState.BuildingConfig;
                 goto readNextLine;
             }
 
-            if (configState is ConfigState.Start or ConfigState.BuildingConfig && line.StartsWith("Current configuration : "))
+            if (configState is ConfigState.Start or ConfigState.BuildingConfig && line.StartsWith("Current configuration : ", StringComparison.Ordinal))
             {
                 configState = ConfigState.Config;
                 goto readNextLine;
@@ -664,7 +664,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
             if (configState == ConfigState.Banner)
                 goto handleBanner;
 
-            if (currentIndentionLevel == 0 && line.StartsWith("banner "))
+            if (currentIndentionLevel == 0 && line.StartsWith("banner ", StringComparison.Ordinal))
             {
                 configState = ConfigState.Banner;
                 goto startBanner;
@@ -679,7 +679,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         {
             var bannerDelimiterSection = line.Split(' ')[2];
 
-            if (bannerDelimiterSection.StartsWith("^C"))
+            if (bannerDelimiterSection.StartsWith("^C", StringComparison.Ordinal))
                 bannerEndDelimiter = "^C";
             else
                 bannerEndDelimiter = bannerDelimiterSection[0].ToString();
@@ -701,7 +701,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
             currentBanner.Append(line);
 
             // if this line is the banner delimiter then save the complete banner as a single node 
-            if (line.EndsWith(bannerEndDelimiter))
+            if (line.EndsWith(bannerEndDelimiter, StringComparison.Ordinal))
             {
                 var bannerNode = new ConfigurationSection(root, currentBanner.ToString(), 0);
 
@@ -1001,7 +1001,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         var mergedSection = new ConfigurationSection();
         var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
 
-        foreach (var child in first.Children().Where(item => !item.Command.StartsWith("!")))
+        foreach (var child in first.Children().Where(item => !item.Command.StartsWith('!')))
             stack.Enqueue(new StackFrame(child, mergedSection));
 
         // copy the first configuration section
@@ -1010,12 +1010,12 @@ public class ConfigurationSection : IList<ConfigurationSection>
             var destinationSection = sourceSection.Destination.Add(sourceSection.Source.Line!);
             matchTypes.Add(destinationSection, SectionMembership.First);
 
-            foreach (var child in sourceSection.Source.Children().Where(item => !item.Command.StartsWith("!")))
+            foreach (var child in sourceSection.Source.Children().Where(item => !item.Command.StartsWith('!')))
                 stack.Enqueue(new StackFrame(child, destinationSection));
         }
 
         // merge the second configuration section
-        foreach (var child in second.Children().Where(item => !item.Command.StartsWith("!")))
+        foreach (var child in second.Children().Where(item => !item.Command.StartsWith('!')))
             stack.Enqueue(new StackFrame(child, mergedSection));
 
         while (stack.TryDequeue(out var sourceSection))
@@ -1050,7 +1050,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
             if (!matchTypes.TryAdd(destinationSection, SectionMembership.Second))
                 matchTypes[destinationSection] = SectionMembership.First | SectionMembership.Second;
 
-            foreach (var child in sourceSection.Source.Children().Where(item => !item.Command.StartsWith("!")))
+            foreach (var child in sourceSection.Source.Children().Where(item => !item.Command.StartsWith('!')))
                 stack.Enqueue(new StackFrame(child, destinationSection));
         }
 
