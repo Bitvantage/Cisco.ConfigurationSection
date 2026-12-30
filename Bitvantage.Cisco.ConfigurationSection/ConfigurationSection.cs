@@ -295,6 +295,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <summary>
     ///     Creates a specialized section, which is added to a configuration by a <see cref="SectionFactory" />
     /// </summary>
+    /// <remarks>
+    ///     A section is copied when it is added to a configuration, together with the values of its fields. Override <see cref="OnCopied" /> if a field holds an object that can be changed, such as a list.
+    /// </remarks>
     protected ConfigurationSection(string line)
     {
         ThrowIfNotCommand(line);
@@ -972,8 +975,17 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         clone._lastFoundIndex = 0;
         clone._unevenIndention = null;
         clone._hasUnevenChildren = false;
+        clone.OnCopied();
 
         return clone;
+    }
+
+    /// <summary>
+    ///     Called on every new copy of this section, before its children are added.
+    ///     The fields of the copy refer to the same objects as the fields of the original. Override it to replace the ones that should not be shared, such as a list.
+    /// </summary>
+    protected virtual void OnCopied()
+    {
     }
 
     /// <summary>

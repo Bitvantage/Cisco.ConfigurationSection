@@ -3703,4 +3703,38 @@ public class Tests
         Assert.That(destination.Add("interface B"), Is.TypeOf<InterfaceSection>());
         Assert.That(destination["vlan 10"].Replace(source["interface A"]), Is.TypeOf<InterfaceSection>());
     }
+
+    private class TaggedSection(string line) : ConfigurationSection(line)
+    {
+        public List<string> Tags { get; private set; } = new();
+
+        protected override void OnCopied()
+        {
+            Tags = new List<string>(Tags);
+        }
+    }
+
+    [Test(Description = "The copy of a specialized section does not have to share its objects")]
+    public void SectionFactoryCopy02()
+    {
+        var configuration = ConfigurationSection.Parse("vlan 10\n name test\n", new ConfigurationOptions { SectionFactories = [(_, line) => line.StartsWith("vlan ") ? new TaggedSection(line) : null] });
+        var original = (TaggedSection)configuration[0];
+        original.Tags.Add("first");
+
+        var copy = (TaggedSection)configuration.Add(original);
+        copy.Tags.Add("second");
+
+        Assert.That(original.Tags, Is.EqualTo(new[] { "first" }));
+        Assert.That(copy.Tags, Is.EqualTo(new[] { "first", "second" }));
+    }
+
+    [Test(Description = "The value of the description is the same after the configuration is parsed again")]
+    public void InterfaceSectionDescription02()
+    {
+        var configuration = ConfigurationSection.Parse("interface Ethernet1/1\n", SpecializedOptions);
+        var section = (InterfaceSection)configuration[0];
+        section.Description = " test ";
+
+        Assert.That(((InterfaceSection)ConfigurationSection.Parse(configuration.ToString(), SpecializedOptions)[0]).Description, Is.EqualTo(section.Description));
+    }
 }
