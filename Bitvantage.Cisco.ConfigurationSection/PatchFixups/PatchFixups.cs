@@ -21,6 +21,7 @@ public static class PatchFixups
         new SectionEndFixup(),
         new IpAddressFixup(),
         new BannerFixup(),
+        new UsernameFixup(),
         new NumberedAccessListFixup(),
         new AllowedVlanFixup(),
         new BgpNeighborFixup(),

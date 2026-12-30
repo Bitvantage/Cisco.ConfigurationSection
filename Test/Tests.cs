@@ -4498,4 +4498,31 @@ public class Tests
         Assert.That(patch.Section.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
         Assert.That(patch.SectionMatch.Keys, Is.EquivalentTo(patch.Section.Descendants()));
     }
+
+    [TestCase("username a privilege 15 password 7 01\n", "username a privilege 15 password 7 02\n", "username a privilege 15 password 7 02\n", Description = "The password is changed")]
+    [TestCase("username a privilege 15 secret 5 x\n", "username a privilege 5 secret 9 y\n", "username a privilege 5 secret 9 y\n", Description = "The type of the secret and the privilege are changed")]
+    [TestCase("username a nopassword\n", "username a secret 9 y\n", "username a secret 9 y\n")]
+    [TestCase("username a secret 5 x\n", "username a privilege 15 secret 5 x\n", "username a privilege 15 secret 5 x\n", Description = "An option is added")]
+    [TestCase("username a password 5 x  role network-admin\n", "username a password 5 y  role network-admin\n", "username a password 5 y  role network-admin\n", Description = "NX-OS")]
+    [TestCase("username a password 7 01\n", "username a secret 9 y\n", "no username a\nusername a secret 9 y\n", Description = "A secret cannot replace a password")]
+    [TestCase("username a privilege 15 secret 5 x\n", "username a secret 5 x\n", "no username a\nusername a secret 5 x\n", Description = "The privilege stays when it is left out")]
+    [TestCase("username a access-class 23 secret 5 x\n", "username a access-class 24 secret 5 x\n", "no username a\nusername a access-class 24 secret 5 x\n")]
+    [TestCase("username a secret 5 x\nusername a autocommand show clock\n", "username a secret 5 x\n", "no username a\nusername a secret 5 x\n", Description = "The device removes the whole user")]
+    [TestCase("username a secret 5 x\nusername a autocommand show clock\n", "username a secret 5 y\nusername a autocommand show clock\n", "username a secret 5 y\n")]
+    [TestCase("username a secret 5 x\nusername a autocommand show clock\nusername ab secret 5 x\n", "username ab secret 5 x\n", "no username a\n", Description = "Another user has a longer name")]
+    public void PatchFixupUsername01(string first, string second, string expected)
+    {
+        var patch = PatchWithFixups(first, second);
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+        Assert.That(patch.SectionMatch.Keys, Is.EquivalentTo(patch.Section.Descendants()));
+    }
+
+    [Test(Description = "The user is removed right before the new command, and not together with everything else that is removed")]
+    public void PatchFixupUsername02()
+    {
+        var patch = PatchWithFixups("hostname a\nusername a password 7 01\nvlan 10\n", "hostname b\nvlan 20\nusername a secret 9 y\n");
+
+        Assert.That(patch.ToString(), Is.EqualTo("< no vlan 10\n< no hostname a\n> hostname b\n> vlan 20\n< no username a\n> username a secret 9 y\n".Replace("\n", Environment.NewLine)));
+    }
 }

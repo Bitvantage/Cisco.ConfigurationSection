@@ -307,6 +307,7 @@ Some commands do not work like most others when they are removed or added. A pat
 | SectionEndFixup | Does not remove commands such as exit-address-family, since they cannot be negated |
 | IpAddressFixup | Removes the secondary addresses of an interface before the primary address, and does not remove no ip address |
 | BannerFixup | Removes a banner without its text, and adds a banner with a delimiter that can be typed |
+| UsernameFixup | Changes a password without removing the user when possible, and adds a user that has to be removed again right away |
 | NumberedAccessListFixup | Adds every entry of a numbered access list again after an entry is removed |
 | AllowedVlanFixup | Replaces the whole VLAN list of a trunk, since a device allows every VLAN when a part of the list is removed |
 | BgpNeighborFixup | Adds the commands of a BGP neighbor or the members of a peer group again after a remote-as or peer-group command is removed |
