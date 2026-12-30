@@ -147,8 +147,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     }
 
 
-    // TODO: Why is this set? Why not just walk the tree?
-    public ConfigurationSection? Root
+    public ConfigurationSection Root
     {
         get
         {
@@ -1034,7 +1033,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     /// <returns></returns>
     public ConfigurationSection[] Search([StringSyntax(StringSyntaxAttribute.Regex)] params string[] patterns)
     {
-        return Match(patterns).Select(item => item.Section).ToArray();
+        return Match(patterns).Select(item => item.Section!).ToArray();
     }
 
     /// <summary>
@@ -1044,7 +1043,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     /// <returns></returns>
     public ConfigurationSection[] Search(params Regex[] patterns)
     {
-        return Match(patterns).Select(item => item.Section).ToArray();
+        return Match(patterns).Select(item => item.Section!).ToArray();
     }
 
     public SectionMatchGroup[] SearchChildren(Regex[] patterns, List<ConfigurationSection> sections)
