@@ -40,7 +40,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         get
         {
             var baseCommand = this;
-            while (baseCommand.Parent?.Parent != null) baseCommand = baseCommand.Parent;
+            while (baseCommand.Parent is { IsRoot: false }) baseCommand = baseCommand.Parent;
 
             return baseCommand;
         }
@@ -69,7 +69,10 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public int Depth => AncestorsAndSelf().Count();
 
-    public bool IsRoot => Parent == null;
+    /// <summary>
+    ///     True if this is the section that holds the top level commands. A command that was removed from its parent is not a root.
+    /// </summary>
+    public bool IsRoot => Line == null;
 
     /// <summary>
     ///     Returns the first matching child node
@@ -168,6 +171,9 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public void Clear()
     {
+        foreach (var child in _children)
+            child.Parent = null;
+
         _children.Clear();
     }
 
@@ -187,7 +193,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     bool ICollection<ConfigurationSection>.Remove(ConfigurationSection item)
     {
-        return _children.Remove(item);
+        return TryRemove(item);
     }
 
     IEnumerator IEnumerable.GetEnumerator()
@@ -218,7 +224,10 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public void RemoveAt(int index)
     {
+        var section = _children[index];
+
         _children.RemoveAt(index);
+        section.Parent = null;
     }
 
     public void Add(ConfigurationSection section)
@@ -240,9 +249,23 @@ public class ConfigurationSection : IList<ConfigurationSection>
         return Insert(GetAppendIndex(), line, additionalIndention);
     }
 
+    /// <summary>
+    ///     The index of this section in the children of its parent
+    /// </summary>
+    /// <exception cref="IndexOutOfRangeException">A clone has a parent, but is not one of its children until it is added</exception>
+    private int GetSiblingIndex()
+    {
+        var index = Parent!._children.IndexOf(this);
+
+        if (index < 0)
+            throw new IndexOutOfRangeException();
+
+        return index;
+    }
+
     private bool HasEnd()
     {
-        return Parent == null && _children.Count > 0 && _children.Last().Line == "end";
+        return IsRoot && _children.Count > 0 && _children.Last().Line == "end";
     }
 
     /// <summary>
@@ -259,7 +282,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     private int GetSiblingIndention(int index)
     {
-        if (Parent == null || _children.Count == 0)
+        if (IsRoot || _children.Count == 0)
             return 0;
 
         return _children[index > 0 ? index - 1 : 0].AdditionalIndention;
@@ -269,7 +292,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     {
         // everything after the end command is ignored when a configuration is parsed
         // so there can only be one, and it has to be last
-        var endClone = Parent == null ? sectionClones.Find(item => item.Line == "end") : null;
+        var endClone = IsRoot ? sectionClones.Find(item => item.Line == "end") : null;
         if (endClone != null)
         {
             sectionClones.RemoveAll(item => item.Line == "end");
@@ -278,7 +301,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
                 _children.Add(endClone);
         }
 
-        var hasSiblings = Parent == null || _children.Count > 0;
+        var hasSiblings = IsRoot || _children.Count > 0;
         var indention = hasSiblings ? GetSiblingIndention(index) : int.MaxValue;
 
         foreach (var sectionClone in sectionClones)
@@ -296,7 +319,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        return Parent.Insert(Parent._children.IndexOf(this) + 1, line);
+        return Parent.Insert(GetSiblingIndex() + 1, line);
     }
 
     public ConfigurationSection AddAfterSelf(string line, int additionalIndention)
@@ -304,9 +327,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        var childIndex = Parent._children.IndexOf(this);
-
-        return Parent.Insert(childIndex + 1, line, additionalIndention);
+        return Parent.Insert(GetSiblingIndex() + 1, line, additionalIndention);
     }
 
     public void AddAfterSelf(ConfigurationSection section)
@@ -314,8 +335,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        var childIndex = Parent._children.IndexOf(this);
-        Parent.Insert(childIndex + 1, section);
+        Parent.Insert(GetSiblingIndex() + 1, section);
     }
 
     public ConfigurationSection AddBeforeSelf(string line)
@@ -323,7 +343,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        return Parent.Insert(Parent._children.IndexOf(this), line);
+        return Parent.Insert(GetSiblingIndex(), line);
     }
 
     public ConfigurationSection AddBeforeSelf(string line, int additionalIndention)
@@ -331,9 +351,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        var childIndex = Parent._children.IndexOf(this);
-
-        return Parent.Insert(childIndex, line, additionalIndention);
+        return Parent.Insert(GetSiblingIndex(), line, additionalIndention);
     }
 
     public void AddBeforeSelf(ConfigurationSection section)
@@ -341,8 +359,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        var childIndex = Parent._children.IndexOf(this);
-        Parent.Insert(childIndex, section);
+        Parent.Insert(GetSiblingIndex(), section);
     }
 
     public ConfigurationSection AddFirst(string line, int additionalIndention)
@@ -372,19 +389,12 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public IEnumerable<ConfigurationSection> Ancestors()
     {
-        //if (IsRoot)
-        //    yield break;
-
         var stack = new Stack<ConfigurationSection>();
-        var section = this;
 
-        while (!section.IsRoot && !section.Parent!.IsRoot)
-        {
-            section = section.Parent;
+        for (var section = Parent; section is { IsRoot: false }; section = section.Parent)
             stack.Push(section);
-        }
 
-        while (stack.TryPop(out section))
+        while (stack.TryPop(out var section))
             yield return section;
     }
 
@@ -641,7 +651,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         var index = Parent._children.IndexOf(this);
 
-        if (index == Parent._children.Count - 1)
+        if (index < 0 || index == Parent._children.Count - 1)
             throw new IndexOutOfRangeException();
 
         return Parent._children[index + 1];
@@ -654,7 +664,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         var index = Parent._children.IndexOf(this);
 
-        if (index == Parent._children.Count - 1)
+        if (index < 0 || index == Parent._children.Count - 1)
             return null;
 
         return Parent._children[index + 1];
@@ -813,7 +823,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         var index = Parent._children.IndexOf(this);
 
-        if (index == 0)
+        if (index <= 0)
             throw new IndexOutOfRangeException();
 
         return Parent._children[index - 1];
@@ -826,7 +836,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         var index = Parent._children.IndexOf(this);
 
-        if (index == 0)
+        if (index <= 0)
             return null;
 
         return Parent._children[index - 1];
@@ -834,9 +844,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public void Remove(ConfigurationSection section)
     {
-        var success = _children.Remove(section);
-
-        if (!success)
+        if (!TryRemove(section))
             throw new KeyNotFoundException();
     }
 
@@ -855,13 +863,13 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public void RemoveSelf()
     {
-        Parent._children.Remove(this);
+        Parent.TryRemove(this);
     }
 
     public ConfigurationSection Replace(ConfigurationSection section)
     {
         // insert the new section first, so that it lines up with this one
-        Parent.Insert(Parent._children.IndexOf(this), section);
+        Parent.Insert(GetSiblingIndex(), section);
         RemoveSelf();
 
         return section;
@@ -884,11 +892,14 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Replace(string line, int additionalIndention, bool keepChildren)
     {
+        // keep the parent, it is cleared when this node is removed
+        var parent = Parent;
+
         // get the index of this node
-        var childIndex = Parent._children.IndexOf(this);
+        var childIndex = GetSiblingIndex();
 
         // create a new node to replace this node
-        var newSection = new ConfigurationSection(Parent, line, additionalIndention);
+        var newSection = new ConfigurationSection(parent, line, additionalIndention);
 
         // optionally copy children to the replacement node
         if (keepChildren)
@@ -898,7 +909,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         RemoveSelf();
 
         // insert the replacement node in this nodes place
-        Parent._children.Insert(childIndex, newSection);
+        parent._children.Insert(childIndex, newSection);
 
         return newSection;
     }
@@ -960,10 +971,9 @@ public class ConfigurationSection : IList<ConfigurationSection>
     {
         var output = new StringBuilder();
 
-        if (Parent != null)
+        if (!IsRoot)
             output.AppendLine(Line);
 
-        var indentOffset = AdditionalIndention;
         foreach (var section in Descendants())
         {
             output.Append(new string(' ', GetIndentLevel(section)));
@@ -977,7 +987,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
             var indentLevel = 0;
             var currentNode = section;
 
-            while (currentNode != this && currentNode?.Parent?.Parent != null)
+            while (currentNode != this && !currentNode.Parent!.IsRoot)
             {
                 indentLevel = indentLevel + 1 + currentNode.AdditionalIndention;
                 currentNode = currentNode.Parent;
@@ -1003,7 +1013,12 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public bool TryRemove(ConfigurationSection section)
     {
-        return _children.Remove(section);
+        if (!_children.Remove(section))
+            return false;
+
+        section.Parent = null;
+
+        return true;
     }
 
     public bool TryRemove(string command)

@@ -1923,4 +1923,59 @@ public class Tests
         configuration.AddRange(ConfigurationSection.Parse("vlan 10\nvlan 20\nend\n").Children());
         Assert.That(configuration.ToString(), Is.EqualTo(expected));
     }
+
+    [Test(Description = "A removed section does not know about its former siblings")]
+    public void Remove02()
+    {
+        var removals = new Dictionary<string, Action<ConfigurationSection, ConfigurationSection>>
+        {
+            ["RemoveSelf"] = (_, section) => section.RemoveSelf(),
+            ["RemoveCommand"] = (configuration, section) => configuration.Remove(section.Command),
+            ["RemoveSection"] = (configuration, section) => configuration.Remove(section),
+            ["TryRemoveCommand"] = (configuration, section) => configuration.TryRemove(section.Command),
+            ["TryRemoveSection"] = (configuration, section) => configuration.TryRemove(section),
+            ["RemoveAt"] = (configuration, _) => configuration.RemoveAt(1),
+            ["ICollection.Remove"] = (configuration, section) => ((ICollection<ConfigurationSection>)configuration).Remove(section),
+            ["Clear"] = (configuration, _) => configuration.Clear(),
+            ["Replace"] = (_, section) => section.Replace("x"),
+            ["ReplaceSection"] = (_, section) => section.Replace(ConfigurationSection.Parse("x"))
+        };
+
+        foreach (var (name, remove) in removals)
+        {
+            var configuration = ConfigurationSection.Parse("a\nb\n b.1\n  b.1.1\nc\n");
+            var removed = configuration["b"];
+            remove(configuration, removed);
+
+            var remaining = configuration.ToString();
+
+            Assert.That(removed.Parent, Is.Null, name);
+            Assert.That(removed.IsRoot, Is.False, name);
+            Assert.That(removed.NextOrDefault(), Is.Null, name);
+            Assert.That(removed.PreviousOrDefault(), Is.Null, name);
+            Assert.Throws<IndexOutOfRangeException>(() => removed.Next(), name);
+            Assert.Throws<IndexOutOfRangeException>(() => removed.Previous(), name);
+            Assert.Throws<IndexOutOfRangeException>(() => removed.AddAfterSelf("z"), name);
+            Assert.Throws<IndexOutOfRangeException>(() => removed.AddBeforeSelf("z"), name);
+            Assert.That(configuration.ToString(), Is.EqualTo(remaining), name);
+
+            // the removed section is still usable
+            Assert.That(removed.ToString(), Is.EqualTo("b\n b.1\n  b.1.1\n".Replace("\n", Environment.NewLine)), name);
+            Assert.That(removed["b.1"]["b.1.1"].Path, Is.EqualTo(@"\b\b.1\b.1.1"), name);
+            Assert.That(removed["b.1"]["b.1.1"].Depth, Is.EqualTo(3), name);
+            Assert.That(removed["b.1"]["b.1.1"].BaseCommand, Is.SameAs(removed), name);
+        }
+    }
+
+    [Test(Description = "A clone has a parent, but is not one of its children until it is added")]
+    public void Clone01()
+    {
+        var configuration = ConfigurationSection.Parse("a\nb\n");
+        var clone = configuration["b"].CloneSelf(configuration);
+
+        Assert.That(clone.NextOrDefault(), Is.Null);
+        Assert.That(clone.PreviousOrDefault(), Is.Null);
+        Assert.Throws<IndexOutOfRangeException>(() => clone.AddAfterSelf("z"));
+        Assert.That(configuration.Count, Is.EqualTo(2));
+    }
 }
