@@ -3036,7 +3036,7 @@ public class Tests
             @"5 c | parent \a\b | previous b | open a,b | parsed 2 | next d | left 3",
             @"7 d | parent \a | previous c | open a,b,c | parsed 3 | next ! note | left 2",
             @"8 ! note | parent \ | previous d | open a,d | parsed 4 | next e | left 1",
-            @"9 e | parent \ | previous ! note | open ! note | parsed 5 | next  | left 0"
+            @"9 e | parent \ | previous d | open a,d | parsed 5 | next  | left 0"
         }));
     }
 
@@ -3172,5 +3172,88 @@ public class Tests
         var configuration = ParseWithFixups("policy-map A\nclass X\n  police 1\nclass Y\n  police 2\ninterface Ethernet1/1\n shutdown\n", fixup);
 
         Assert.That(configuration.ToString(), Is.EqualTo("policy-map A\n class X\n  police 1\n class Y\n  police 2\ninterface Ethernet1/1\n shutdown\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "A comment does not have children, so the commands after it belong to the section before it")]
+    public void Comment01()
+    {
+        var text = """
+            !
+            router bgp 1
+             address-family ipv4
+            ! not indented
+              network 10.0.0.0
+            # not indented
+             exit-address-family
+             !
+             address-family ipv6
+             exit-address-family
+            !
+            interface Ethernet1/1
+            !
+             shutdown
+            !
+            end
+
+            """;
+
+        var configuration = ConfigurationSection.Parse(text);
+
+        Assert.That(configuration.Contains("router bgp 1", "address-family ipv4", "network 10.0.0.0"), Is.True);
+        Assert.That(configuration.Contains("interface Ethernet1/1", "shutdown"), Is.True);
+        Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { "!", "router bgp 1", "!", "interface Ethernet1/1", "!", "end" }));
+        Assert.That(configuration.Descendants().Where(section => section.IsComment).Select(section => section.Count), Is.All.EqualTo(0));
+
+        // the comments are written the same way
+        Assert.That(configuration.ToString(), Is.EqualTo(text));
+        Assert.That(configuration.CloneSelf(configuration).ToString(), Is.EqualTo(text));
+
+        // and do not change how new commands line up
+        configuration["interface Ethernet1/1"].Add("mtu 9216");
+        Assert.That(configuration["interface Ethernet1/1"].ToString(), Is.EqualTo("interface Ethernet1/1\n!\n shutdown\n mtu 9216\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "The whole configuration can be indented more than its comments")]
+    public void Comment02()
+    {
+        var configuration = ConfigurationSection.Parse("!\n  interface Ethernet1/1\n    shutdown\n!\n  hostname test\n");
+
+        Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { "!", "interface Ethernet1/1", "!", "hostname test" }));
+        Assert.That(configuration.Contains("interface Ethernet1/1", "shutdown"), Is.True);
+    }
+
+    [Test(Description = "The commands after a comment are compared")]
+    public void Comment03()
+    {
+        var first = ConfigurationSection.Parse("interface Ethernet1/1\n!\n shutdown\n");
+        var second = ConfigurationSection.Parse("interface Ethernet1/1\n!\n no shutdown\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Differences().ToString(), Is.EqualTo("  interface Ethernet1/1\n<  shutdown\n>  no shutdown\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test]
+    public void Comment04()
+    {
+        var configuration = ConfigurationSection.Parse("! note\nvlan 10\n name test\n");
+
+        Assert.Throws<InvalidOperationException>(() => configuration["! note"].Add("shutdown"));
+        Assert.Throws<InvalidOperationException>(() => configuration["! note"].Add(configuration["vlan 10"]));
+        Assert.Throws<InvalidOperationException>(() => configuration["vlan 10"].Replace("! vlan 10", keepChildren: true));
+        Assert.That(configuration.ToString(), Is.EqualTo("! note\nvlan 10\n name test\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "A fixup can change a comment to a command, which gets the lines below it")]
+    public void Comment05()
+    {
+        var uncomment = new TestFixup(line =>
+        {
+            if (line.Command == "! interface Ethernet1/2")
+                line.Replace("interface Ethernet1/2");
+        });
+
+        var configuration = ParseWithFixups("interface Ethernet1/1\n mtu 9216\n! interface Ethernet1/2\n shutdown\n", uncomment);
+        Assert.That(configuration.Contains("interface Ethernet1/2", "shutdown"), Is.True);
+
+        Assert.Throws<ArgumentException>(() => ParseWithFixups("vlan 10\n", new TestFixup(line => line.Replace("! vlan 10"))));
     }
 }

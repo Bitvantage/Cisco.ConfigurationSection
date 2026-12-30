@@ -238,7 +238,7 @@ var interfaces = sectionMatches
 ```
 
 ## Parsing Options
-Comments are part of the configuration by default. The RemoveComments option leaves out the lines that start with ! or #, and does not change the text of banners.
+Comments are part of the configuration by default. A comment never has children, so the commands after a comment belong to the same node as the commands before it. The RemoveComments option leaves out the lines that start with ! or #, and does not change the text of banners.
 ```csharp
 var configuration = ConfigurationSection.Parse(text, new ConfigurationOptions { RemoveComments = true });
 ```

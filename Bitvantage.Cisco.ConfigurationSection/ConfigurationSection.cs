@@ -61,6 +61,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     private bool _hasUnevenChildren;
 
     /// <summary>
+    ///     True if this is a comment that was parsed from a line without any indention, even though its parent has a command.
+    ///     The indention of a comment does not mean anything, so it is written the same way.
+    /// </summary>
+    private bool _isUnindentedComment;
+
+    /// <summary>
     ///     The whitespace between the start of the parent and the start of this section
     /// </summary>
     private string Indention => _unevenIndention ?? Parent?._childIndention ?? " ";
@@ -69,7 +75,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     ///     The whitespace between the start of this section and the start of its last child, or null if there are no children.
     ///     A line that is parsed after the last child has to line up with it, even if the children do not line up with each other.
     /// </summary>
-    internal string? LastChildIndention => _children.Count > 0 ? _children[^1].Indention : null;
+    internal string? LastChildIndention => _children.FindLast(child => !child._isUnindentedComment)?.Indention;
 
     /// <summary>
     ///     The number of characters that the children of this section are indented by, past the one that is needed to make them children.
@@ -169,11 +175,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     True if this is a line that a device ignores, which starts with ! or #
+    ///     True if this is a line that a device ignores, which starts with ! or #. A comment does not have children.
     /// </summary>
     public bool IsComment => StartsWithCommentCharacter(Line);
 
-    private static bool StartsWithCommentCharacter(ReadOnlySpan<char> line)
+    internal static bool StartsWithCommentCharacter(ReadOnlySpan<char> line)
     {
         return line.StartsWith('!') || line.StartsWith('#');
     }
@@ -318,12 +324,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <summary>
     ///     Changes the command of a specialized section and keeps its children
     /// </summary>
-    /// <exception cref="InvalidOperationException">The section is a root, or the command is an end command, which has to stay last</exception>
+    /// <exception cref="InvalidOperationException">The section is a root, the command is an end command, which has to stay last, or a section with children is changed to a comment</exception>
     protected void UpdateLine(string line)
     {
         ThrowIfBlank(line);
 
-        if (IsRoot || Line == "end" || line == "end")
+        if (IsRoot || Line == "end" || line == "end" || (_children.Count > 0 && StartsWithCommentCharacter(line)))
             throw new InvalidOperationException("The command cannot be changed");
 
         Line = line;
@@ -497,6 +503,15 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     A device ignores comments, so the commands after one belong to the section before it
+    /// </summary>
+    private void ThrowIfComment()
+    {
+        if (IsComment)
+            throw new InvalidOperationException("A comment cannot have children");
+    }
+
+    /// <summary>
     ///     Determines if the end command of the configuration is present. Only a root can have one, any other end command belongs to something else.
     /// </summary>
     private bool HasEnd()
@@ -534,6 +549,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <param name="sectionClones">The copies to add. End commands are removed from the list, since they are not added at the index</param>
     private void InsertClones(int index, List<ConfigurationSection> sectionClones)
     {
+        if (sectionClones.Count > 0)
+            ThrowIfComment();
+
         if (index == _children.Count)
             index = GetAppendIndex();
 
@@ -981,6 +999,8 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <returns>The new section, or the existing end command if a second one is added</returns>
     private ConfigurationSection InsertSection(int index, ConfigurationSection newSection)
     {
+        ThrowIfComment();
+
         // everything after the end command is ignored when a configuration is parsed
         // so there can only be one, and it has to be last
         if (IsRoot && newSection.Line == "end")
@@ -1190,6 +1210,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var indention = " ";
         var position = 0;
 
+        // the line after the comments that are being parsed
+        var nextCommandPosition = -1;
+        var nextCommandLevel = 0;
+
         while (position < configuration.Length)
         {
             var line = new ConfigurationLine(configuration, position);
@@ -1213,8 +1237,19 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
             var command = line.Command.ToString();
             var indentionLevel = line.Indention.Length;
-            var parentIndex = FindParentIndex(openSections, indentionLevel, command);
             var isMoved = false;
+
+            // comments are often not indented, even if the commands around them are
+            // so a comment belongs to the same section as the next command, unless it is indented more
+            if (StartsWithCommentCharacter(command))
+            {
+                if (nextCommandPosition < position)
+                    (nextCommandPosition, nextCommandLevel) = FindNextCommand(configuration, position);
+
+                indentionLevel = Math.Max(indentionLevel, nextCommandLevel);
+            }
+
+            var parentIndex = FindParentIndex(openSections, indentionLevel, command);
 
             if (fixupState != null)
             {
@@ -1232,10 +1267,17 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             if (options.RemoveComments && StartsWithCommentCharacter(command))
                 continue;
 
+            var parent = openSections[parentIndex];
+
+            // a comment does not have children, and does not end the section that it is in
+            if (StartsWithCommentCharacter(command))
+            {
+                parent.Section.AddParsedComment(command, isMoved ? null : line.Indention.ToString(), parent.IndentionLevel, new string(' ', Math.Max(indentionLevel - parent.IndentionLevel, 1)), options);
+                continue;
+            }
+
             // the sections after the parent cannot have any more children
             openSections.RemoveRange(parentIndex + 1, openSections.Count - parentIndex - 1);
-
-            var parent = openSections[^1];
 
             // top level commands are not indented
             if (parent.Section.IsRoot)
@@ -1306,6 +1348,50 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     Finds the first line that is not blank or a comment
+    /// </summary>
+    /// <param name="configuration">The text of the configuration</param>
+    /// <param name="position">The start of the line to search from</param>
+    /// <returns>The start of the line and its indent level, or the end of the configuration if there is not one</returns>
+    private static (int Position, int IndentionLevel) FindNextCommand(string configuration, int position)
+    {
+        while (position < configuration.Length)
+        {
+            var line = new ConfigurationLine(configuration, position);
+
+            if (!line.Command.IsWhiteSpace() && !StartsWithCommentCharacter(line.Command))
+                return (position, line.Indention.Length);
+
+            position = line.NextPosition;
+        }
+
+        return (configuration.Length, 0);
+    }
+
+    /// <summary>
+    ///     Adds a comment to the end of this section while a configuration is parsed
+    /// </summary>
+    /// <param name="command">The comment</param>
+    /// <param name="sourceIndention">The whitespace before the comment, or null if it was moved</param>
+    /// <param name="indentionLevel">The indent level of this section</param>
+    /// <param name="defaultIndention">The whitespace that lines the comment up with the command after it</param>
+    /// <param name="options">The options that the configuration is parsed with</param>
+    private void AddParsedComment(string command, string? sourceIndention, int indentionLevel, string defaultIndention, ConfigurationOptions options)
+    {
+        // the whitespace can only be kept if it is more than what this section has, or if there is none
+        if (sourceIndention?.Length > indentionLevel && !IsRoot)
+            AddParsedSection(command, sourceIndention[indentionLevel..], options);
+        else if (sourceIndention?.Length == 0 && !IsRoot)
+        {
+            var comment = CreateSection(this, command, options);
+            comment._isUnindentedComment = true;
+            _children.Add(comment);
+        }
+        else
+            AddParsedSection(command, LastChildIndention ?? defaultIndention, options);
+    }
+
+    /// <summary>
     ///     Adds a section to the end of this one while a configuration is parsed, and keeps the whitespace before it
     /// </summary>
     internal ConfigurationSection AddParsedSection(string command, string indention, ConfigurationOptions options)
@@ -1313,7 +1399,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var section = CreateSection(this, command, options);
 
         // top level commands are not indented, and the first child sets the indention of all of the children
-        if (!IsRoot && _children.Count == 0)
+        if (!IsRoot && LastChildIndention == null)
             _childIndention = indention;
         else if (!IsRoot && _childIndention != indention)
         {
@@ -1602,7 +1688,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         foreach (var section in Descendants())
         {
             // collect the indention of each parent, up to this section or a top level command
-            for (var current = section; current != this && !current.Parent!.IsRoot; current = current.Parent)
+            for (var current = section; !section._isUnindentedComment && current != this && !current.Parent!.IsRoot; current = current.Parent)
                 indentions.Push(current.Indention);
 
             while (indentions.TryPop(out var indention))

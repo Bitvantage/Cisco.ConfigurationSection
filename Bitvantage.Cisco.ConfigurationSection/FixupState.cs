@@ -55,7 +55,7 @@ internal class FixupState
         var currentShift = _shiftedBlocks.TryPeek(out var currentBlock) ? currentBlock.Shift : 0;
         var shiftedIndentionLevel = indentionLevel + currentShift;
 
-        var context = new LineContext(this, openSections, ConfigurationSection.FindParentIndex(openSections, shiftedIndentionLevel, command), shiftedIndentionLevel, command);
+        var context = new LineContext(this, openSections, ConfigurationSection.FindParentIndex(openSections, shiftedIndentionLevel, command), shiftedIndentionLevel, Lines[LineIndex].IndentionLevel + currentShift, command);
 
         foreach (var fixup in Options.Fixups)
         {

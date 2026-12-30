@@ -16,6 +16,11 @@ public class LineContext
     private readonly FixupState _state;
 
     /// <summary>
+    ///     The indent level that the device wrote the line at. It is different from the level that a comment is parsed with.
+    /// </summary>
+    private readonly int _sourceIndentionLevel;
+
+    /// <summary>
     ///     The sections that the line can belong to, starting with the root
     /// </summary>
     private readonly List<OpenSection> _openSections;
@@ -88,7 +93,7 @@ public class LineContext
     public ConfigurationSection Parent => _openSections[ParentIndex].Section;
 
     /// <summary>
-    ///     The section that was added before this line, or null if this is the first one
+    ///     The command that was added before this line, or null if this is the first one. Comments are skipped, since they cannot have children.
     /// </summary>
     public ConfigurationSection? PreviousSection => _openSections.Count > 1 ? _openSections[^1].Section : null;
 
@@ -97,9 +102,10 @@ public class LineContext
     /// </summary>
     public IEnumerable<ConfigurationSection> OpenSections => _openSections.Skip(1).Select(openSection => openSection.Section);
 
-    internal LineContext(FixupState state, List<OpenSection> openSections, int parentIndex, int indentionLevel, string command)
+    internal LineContext(FixupState state, List<OpenSection> openSections, int parentIndex, int indentionLevel, int sourceIndentionLevel, string command)
     {
         _state = state;
+        _sourceIndentionLevel = sourceIndentionLevel;
         _openSections = openSections;
         ParentIndex = parentIndex;
         IndentionLevel = indentionLevel;
@@ -148,15 +154,29 @@ public class LineContext
     }
 
     /// <summary>
-    ///     Changes the command
+    ///     Changes the command. A comment can be changed to a command, but not the other way around.
     /// </summary>
     /// <param name="command">The new command</param>
+    /// <exception cref="ArgumentException">The command is blank, has more than one line, or is a comment</exception>
     public void Replace(string command)
     {
         ThrowIfNotSingleLine(command);
 
         if (command == Command)
             return;
+
+        var isComment = ConfigurationSection.StartsWithCommentCharacter(Command);
+
+        // the lines below it would belong to the section before it
+        if (!isComment && ConfigurationSection.StartsWithCommentCharacter(command))
+            throw new ArgumentException("A command cannot be changed to a comment. Use Remove() to leave it out", nameof(command));
+
+        // the indention of a command decides which section it belongs to, and the indention of a comment does not
+        if (isComment && !IsMoved && !ConfigurationSection.StartsWithCommentCharacter(command))
+        {
+            IndentionLevel = _sourceIndentionLevel;
+            ParentIndex = ConfigurationSection.FindParentIndex(_openSections, IndentionLevel, command);
+        }
 
         Command = command;
 
