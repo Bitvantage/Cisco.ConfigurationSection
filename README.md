@@ -299,7 +299,7 @@ The LineContext class has a method for each type of change.
 | Remove() | Leaves the line out of the configuration |
 | InsertBefore() | Adds a command that the device left out, and returns the new node |
 
-The MoveUnder() method only moves a single line by default. The lines below it keep their own indentation, and are added to the tree as if the device had written the moved line at the correct level. Set withChildren to true when the lines below it are also at the wrong level.
+The MoveUnder() method only moves a single line by default. The lines below it keep their own indentation, and are added to the tree as if the device had written the moved line at the correct level. The number of spaces for each level comes from the rest of the configuration. Set withChildren to true when the lines below it are also at the wrong level.
 ```csharp
 line.MoveUnder(policyMap, withChildren: true);
 ```

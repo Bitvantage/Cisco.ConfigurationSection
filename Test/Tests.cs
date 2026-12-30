@@ -2905,8 +2905,9 @@ public class Tests
         });
 
         // the stray line with one space does not change the indention that the rest of the configuration uses
-        var configuration = ParseWithFixups("interface Ethernet1/1\nswitchport\n  no shutdown\n  mtu 9216\ninterface Ethernet1/2\n  mtu 9216\nvlan 10\n name test\n", fixup);
-        Assert.That(configuration.ToString(), Is.EqualTo("interface Ethernet1/1\n  switchport\n  no shutdown\n  mtu 9216\ninterface Ethernet1/2\n  mtu 9216\nvlan 10\n name test\n".Replace("\n", Environment.NewLine)));
+        var otherLines = string.Concat(Enumerable.Range(2, 10).Select(number => $"interface Ethernet1/{number}\n  mtu 9216\n")) + "vlan 10\n name test\n";
+        var configuration = ParseWithFixups($"interface Ethernet1/1\nswitchport\n  no shutdown\n  mtu 9216\n{otherLines}", fixup);
+        Assert.That(configuration.ToString(), Is.EqualTo($"interface Ethernet1/1\n  switchport\n  no shutdown\n  mtu 9216\n{otherLines}".Replace("\n", Environment.NewLine)));
 
         Assert.That(ParseWithFixups("interface Ethernet1/1\nswitchport\nvlan 10\n", fixup).AppliedFixups, Is.Empty);
     }
@@ -3157,5 +3158,19 @@ public class Tests
         });
 
         Assert.Throws<InvalidOperationException>(() => ParseWithFixups("a\n   b\n  c\nd\n", insertFixup));
+    }
+
+    [Test(Description = "The lines at the wrong level do not change the number of spaces that is used for each level")]
+    public void FixupMove10()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command.StartsWith("class ") && line.PreviousSection?.BaseCommand is { } section && section.Command.StartsWith("policy-map "))
+                line.MoveUnder(section);
+        });
+
+        var configuration = ParseWithFixups("policy-map A\nclass X\n  police 1\nclass Y\n  police 2\ninterface Ethernet1/1\n shutdown\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("policy-map A\n class X\n  police 1\n class Y\n  police 2\ninterface Ethernet1/1\n shutdown\n".Replace("\n", Environment.NewLine)));
     }
 }

@@ -137,21 +137,26 @@ internal class FixupState
     }
 
     /// <summary>
-    ///     Finds the number of characters that a line is most often indented by, compared to the line before it.
-    ///     The smallest indention cannot be used, since it can come from a line that is at the wrong level.
+    ///     Finds the number of characters that the configuration uses for each level.
+    ///     This is the largest number that almost all of the indented lines are a multiple of.
     /// </summary>
+    /// <remarks>
+    ///     A line at the wrong level is still a multiple of it. The lines that are not a multiple are usually the text of a banner.
+    /// </remarks>
     private static int FindIndentionStep(List<SourceLine> lines)
     {
-        var commandLines = lines.Where(line => line.Command.Length > 0).ToList();
+        var indentionLevels = lines
+            .Where(line => line.Command.Length > 0 && line.IndentionLevel > 0)
+            .GroupBy(line => line.IndentionLevel)
+            .Select(group => (IndentionLevel: group.Key, LineCount: group.Count()))
+            .ToList();
 
-        return commandLines
-            .Zip(commandLines.Skip(1), (line, nextLine) => nextLine.IndentionLevel - line.IndentionLevel)
-            .Where(step => step > 0)
-            .GroupBy(step => step)
-            .OrderByDescending(group => group.Count())
-            .ThenBy(group => group.Key)
-            .Select(group => group.Key)
-            .FirstOrDefault(1);
+        var minimumLineCount = indentionLevels.Sum(level => level.LineCount) * 0.9;
+
+        return indentionLevels
+            .Select(level => level.IndentionLevel)
+            .OrderDescending()
+            .FirstOrDefault(step => indentionLevels.Where(level => level.IndentionLevel % step == 0).Sum(level => level.LineCount) >= minimumLineCount, 1);
     }
 
     /// <summary>
