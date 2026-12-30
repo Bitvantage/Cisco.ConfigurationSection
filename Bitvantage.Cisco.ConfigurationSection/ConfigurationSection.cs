@@ -529,7 +529,8 @@ public class ConfigurationSection : IList<ConfigurationSection>
         var stack = new Stack<(ConfigurationSection original, ConfigurationSection clone)>();
 
         // Create the root clone
-        var rootClone = new ConfigurationSection(parent, Line, AdditionalIndention);
+        // a copy of the root of a configuration is also a root, so it does not have a parent
+        var rootClone = new ConfigurationSection(IsRoot ? null : parent, Line, AdditionalIndention);
         stack.Push((this, rootClone));
 
         while (stack.Count > 0)

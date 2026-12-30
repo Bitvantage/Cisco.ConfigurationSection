@@ -2073,4 +2073,18 @@ public class Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => configuration["a"]["a.1"].Replace("a.2", -1));
         Assert.That(configuration.ToString(), Is.EqualTo("a\n a.1\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "A copy of the root is a separate configuration")]
+    public void Clone02()
+    {
+        var configuration = ConfigurationSection.Parse("a\n a.1\nb\n");
+        var clone = configuration.CloneSelf(new ConfigurationSection());
+
+        clone["a"].Add("a.2");
+
+        Assert.That(clone.IsRoot, Is.True);
+        Assert.That(clone.Parent, Is.Null);
+        Assert.That(clone.ToString(), Is.EqualTo("a\n a.1\n a.2\nb\n".Replace("\n", Environment.NewLine)));
+        Assert.That(configuration.ToString(), Is.EqualTo("a\n a.1\nb\n".Replace("\n", Environment.NewLine)));
+    }
 }
