@@ -233,7 +233,16 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Add(string line, int additionalIndention)
     {
+        // a configuration only has one end command
+        if (line == "end" && HasEnd())
+            return _children.Last();
+
         return Insert(GetAppendIndex(), line, additionalIndention);
+    }
+
+    private bool HasEnd()
+    {
+        return Parent == null && _children.Count > 0 && _children.Last().Line == "end";
     }
 
     /// <summary>
@@ -241,7 +250,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     private int GetAppendIndex()
     {
-        return Parent == null && _children.Count > 0 && _children.Last().Line == "end" ? _children.Count - 1 : _children.Count;
+        return HasEnd() ? _children.Count - 1 : _children.Count;
     }
 
     /// <summary>
@@ -258,6 +267,17 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     private void InsertClones(int index, List<ConfigurationSection> sectionClones)
     {
+        // everything after the end command is ignored when a configuration is parsed
+        // so there can only be one, and it has to be last
+        var endClone = Parent == null ? sectionClones.Find(item => item.Line == "end") : null;
+        if (endClone != null)
+        {
+            sectionClones.RemoveAll(item => item.Line == "end");
+
+            if (!HasEnd())
+                _children.Add(endClone);
+        }
+
         var hasSiblings = Parent == null || _children.Count > 0;
         var indention = hasSiblings ? GetSiblingIndention(index) : int.MaxValue;
 

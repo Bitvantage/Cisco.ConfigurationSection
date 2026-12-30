@@ -1900,4 +1900,27 @@ public class Tests
 
         Assert.That(configuration.ToString(), Is.EqualTo("interface Gi0/1\n speed 100\n description test\n service-policy\n   input PM\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "A configuration only has one end command, and it is always last")]
+    public void AddEnd01()
+    {
+        var expected = "hostname x\nvlan 10\nvlan 20\nend\n".Replace("\n", Environment.NewLine);
+
+        // both have an end command
+        var configuration = ConfigurationSection.Parse("hostname x\nend\n");
+        configuration.Add(ConfigurationSection.Parse("vlan 10\nend\n"));
+        configuration.Add("vlan 20");
+        configuration.Add("end");
+        Assert.That(configuration.ToString(), Is.EqualTo(expected));
+
+        // only the added section has an end command
+        configuration = ConfigurationSection.Parse("hostname x\nvlan 20\n");
+        configuration.Insert(1, ConfigurationSection.Parse("vlan 10\nend\n"));
+        Assert.That(configuration.ToString(), Is.EqualTo(expected));
+
+        // the children are added one at a time
+        configuration = ConfigurationSection.Parse("hostname x\nend\n");
+        configuration.AddRange(ConfigurationSection.Parse("vlan 10\nvlan 20\nend\n").Children());
+        Assert.That(configuration.ToString(), Is.EqualTo(expected));
+    }
 }
