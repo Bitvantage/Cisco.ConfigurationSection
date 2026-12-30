@@ -1701,4 +1701,20 @@ public class Tests
 
         Assert.That(configuration.Descendants().Select(item => item.Command), Is.EqualTo(new[] { "banner motd ^", "child", "hostname x" }));
     }
+
+    [Test(Description = "Nothing is lost when a banner is never closed")]
+    public void Banner08()
+    {
+        var configuration = ConfigurationSection.Parse("hostname x\nbanner motd ^C\nline 1\ninterface Gi0/1\n shutdown\nend\n");
+
+        Assert.That(configuration.Descendants().Select(item => item.Command), Is.EqualTo(new[] { "hostname x", "banner motd ^C", "line 1", "interface Gi0/1", "shutdown", "end" }));
+    }
+
+    [Test(Description = "A ^ delimiter followed by text that starts with a C")]
+    public void Banner09()
+    {
+        var configuration = ConfigurationSection.Parse("banner motd ^Company\nline 1\n^\nhostname x\n");
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd ^Company", "hostname x" }));
+    }
 }

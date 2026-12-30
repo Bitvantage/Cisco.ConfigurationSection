@@ -29,7 +29,7 @@ namespace Bitvantage.Cisco;
 public class ConfigurationSection : IList<ConfigurationSection>
 {
     private static readonly Regex LineRegex = new(@"^(?<whiteSpaces>[ \t]*)(?<line>.*?)[ \t]*(?<newline>((\r?\n)|\Z))", RegexOptions.Multiline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
-    private static readonly Regex BannerRegex = new(@"^banner[ \t]+[^ \t]+[ \t]+(?<delimiter>\^C|[^ \t])(?<text>.*)$", RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
+    private static readonly Regex BannerRegex = new(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
     private readonly List<ConfigurationSection> _children = new();
 
     public int AdditionalIndention { get; }
@@ -610,6 +610,35 @@ public class ConfigurationSection : IList<ConfigurationSection>
         return Parent._children[index + 1];
     }
 
+    /// <summary>
+    ///     Finds the line that closes a banner
+    /// </summary>
+    /// <returns>The index of the last line of the banner, or -1 if the banner has no delimiter or is never closed</returns>
+    private static int FindLastBannerLine(MatchCollection lineMatches, int firstLineNumber)
+    {
+        var bannerMatch = BannerRegex.Match(lineMatches[firstLineNumber].Groups["line"].Value);
+
+        if (!bannerMatch.Success)
+            return -1;
+
+        // the text starts with the opening delimiter
+        // ^C is either how the end of text character is displayed, or a ^ delimiter followed by text that starts with a C
+        var text = bannerMatch.Groups["text"].Value;
+        var delimiters = text.StartsWith("^C", StringComparison.Ordinal) ? new[] { "^C", "^" } : new[] { text[..1] };
+
+        foreach (var delimiter in delimiters)
+        {
+            if (text.IndexOf(delimiter, delimiter.Length, StringComparison.Ordinal) >= 0)
+                return firstLineNumber;
+
+            for (var lineNumber = firstLineNumber + 1; lineNumber < lineMatches.Count; lineNumber++)
+                if (lineMatches[lineNumber].Groups["line"].Value.EndsWith(delimiter, StringComparison.Ordinal))
+                    return lineNumber;
+        }
+
+        return -1;
+    }
+
     public static ConfigurationSection Parse(string configuration)
     {
         var root = new ConfigurationSection(null, null, 0);
@@ -627,9 +656,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         var currentIndentionLevel = 0;
         var previousIndentionLevel = 0;
 
-        StringBuilder currentBanner = null;
-        string bannerEndDelimiter = null;
-        Match bannerMatch = null;
+        var lastBannerLineNumber = -1;
 
         string line;
         string newlineSequence = null;
@@ -663,18 +690,15 @@ public class ConfigurationSection : IList<ConfigurationSection>
                 goto readNextLine;
             }
 
-            if (configState == ConfigState.Banner)
-                goto handleBanner;
-
             if (currentIndentionLevel == 0 && line.StartsWith("banner ", StringComparison.Ordinal))
             {
-                bannerMatch = BannerRegex.Match(line);
+                lastBannerLineNumber = FindLastBannerLine(lineMatches, lineNumber - 1);
 
-                // a banner command without a delimiter is treated like any other command
-                if (bannerMatch.Success)
+                // a banner without a delimiter, or that is never closed, is treated like any other command
+                if (lastBannerLineNumber >= 0)
                 {
-                    configState = ConfigState.Banner;
-                    goto startBanner;
+                    configState = ConfigState.Config;
+                    goto handleBanner;
                 }
             }
 
@@ -683,52 +707,23 @@ public class ConfigurationSection : IList<ConfigurationSection>
             goto handleConfig;
         }
 
-        startBanner:
-        {
-            bannerEndDelimiter = bannerMatch.Groups["delimiter"].Value;
-
-            currentBanner = new StringBuilder();
-            currentBanner.Append(line);
-            currentBanner.Append(newlineSequence);
-
-            stack.Clear();
-            stack.Push(new SectionText(0, root));
-            previousIndentionLevel = 0;
-
-            // the banner is complete if the closing delimiter is on the same line as the opening delimiter
-            if (bannerMatch.Groups["text"].Value.Contains(bannerEndDelimiter, StringComparison.Ordinal))
-            {
-                var bannerSection = new ConfigurationSection(root, line, 0);
-                root._children.Add(bannerSection);
-                previousNode = new SectionText(0, bannerSection);
-                configState = ConfigState.Config;
-            }
-
-            goto readNextLine;
-        }
-
         handleBanner:
         {
-            currentBanner.Append(new string(' ', currentIndentionLevel));
-            currentBanner.Append(line);
+            // save the complete banner as a single node
+            var bannerBuilder = new StringBuilder();
+            bannerBuilder.Append(line);
 
-            // if this line is the banner delimiter then save the complete banner as a single node 
-            if (line.EndsWith(bannerEndDelimiter, StringComparison.Ordinal))
+            while (lineNumber <= lastBannerLineNumber)
             {
-                var bannerNode = new ConfigurationSection(root, currentBanner.ToString(), 0);
+                bannerBuilder.Append(newlineSequence);
 
-                previousNode = new SectionText(0, bannerNode);
-
-                var parentSection = stack.Peek().Section;
-                parentSection._children.Add(bannerNode);
-                configState = ConfigState.Config;
-            }
-            else
-            {
-                currentBanner.Append(newlineSequence);
+                var bannerLineMatch = lineMatches[lineNumber++];
+                bannerBuilder.Append(new string(' ', bannerLineMatch.Groups["whiteSpaces"].Value.Length));
+                bannerBuilder.Append(bannerLineMatch.Groups["line"].Value);
+                newlineSequence = bannerLineMatch.Groups["newline"].Value;
             }
 
-            goto readNextLine;
+            line = bannerBuilder.ToString();
         }
 
         handleConfig:
@@ -998,7 +993,6 @@ public class ConfigurationSection : IList<ConfigurationSection>
         Start,
         BuildingConfig,
         Config,
-        Banner,
         End
     }
 
