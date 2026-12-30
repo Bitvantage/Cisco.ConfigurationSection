@@ -869,16 +869,29 @@ public class ConfigurationSection : IList<ConfigurationSection>
         Parent.TryRemove(this);
     }
 
+    /// <summary>
+    ///     Replaces this section, and its children, with a copy of another section
+    /// </summary>
+    /// <param name="section">The section to copy. If it is a root then all of its children are copied</param>
+    /// <returns>The first section that was inserted</returns>
     public ConfigurationSection Replace(ConfigurationSection section)
     {
         if (Parent == null)
             throw new InvalidOperationException("A section without a parent cannot be replaced");
 
-        // insert the new section first, so that it lines up with this one
-        Parent.Insert(GetSiblingIndex(), section);
+        var childIndex = GetSiblingIndex();
+        var parent = Parent;
+
+        var sectionClones = section.Clone(parent);
+        if (sectionClones.Count == 0)
+            throw new ArgumentException("There are no sections to replace this section with", nameof(section));
+
+        // insert the new sections first, so that they line up with this one
+        parent.InsertClones(childIndex, sectionClones);
         RemoveSelf();
 
-        return section;
+        // nothing is inserted when the only new section is a second end command
+        return sectionClones.FirstOrDefault() ?? parent._children.Last();
     }
 
     public ConfigurationSection Replace(string line)

@@ -1988,4 +1988,21 @@ public class Tests
         Assert.Throws<InvalidOperationException>(() => configuration.Replace("b"));
         Assert.Throws<InvalidOperationException>(() => configuration.Replace(ConfigurationSection.Parse("b")));
     }
+
+    [Test(Description = "The inserted copy is returned, not the original")]
+    public void Replace04()
+    {
+        var configuration = ConfigurationSection.Parse("a\nb\nc\n");
+        var source = ConfigurationSection.Parse("x\n x.1\ny\n");
+
+        var replacement = configuration["b"].Replace(source);
+        replacement.Add("x.2");
+
+        Assert.That(replacement, Is.SameAs(configuration["x"]));
+        Assert.That(configuration.ToString(), Is.EqualTo("a\nx\n x.1\n x.2\ny\nc\n".Replace("\n", Environment.NewLine)));
+        Assert.That(source["x"].Count, Is.EqualTo(1));
+
+        Assert.Throws<ArgumentException>(() => configuration["a"].Replace(new ConfigurationSection()));
+        Assert.That(configuration.Contains("a"), Is.True);
+    }
 }
