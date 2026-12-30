@@ -18,10 +18,13 @@ internal static partial class TextCommands
     [GeneratedRegex(@"^(?<name>banner[ \t]+[^ \t]+)[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
     private static partial Regex BannerRegex { get; }
 
-    // the other commands are only recognized with the delimiter that a device writes, which is the end of text character or how it is displayed
-    // some of them, such as 'banner file flash:banner.txt', are not followed by text when they have something else in its place
-    [GeneratedRegex(@"^(?<name>aaa authentication (banner|fail-message)|menu \S+ (title|prompt)|ip (admission|auth-proxy) auth-proxy-banner( \S+)?|banner( (text|title))?)[ \t]+(?<text>(\^C|\x03).*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
+    // the delimiter of the other commands has to be the end of text character, how it is displayed, or a punctuation character
+    // some of them, such as 'banner file flash:banner.txt', are not followed by text when they have a word in its place
+    [GeneratedRegex(@"^(?<name>aaa authentication (banner|fail-message)|menu \S+ (title|prompt)|ip (admission|auth-proxy) auth-proxy-banner( [a-z]+)?|banner( (text|title))?)[ \t]+(?<text>[^\w\s].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
     private static partial Regex DelimitedCommandRegex { get; }
+
+    // the start of every command that the regular expressions recognize
+    private static readonly string[] CommandPrefixes = { "banner", "aaa authentication ", "menu ", "ip a" };
 
     private const string DisplayedEndOfText = "^C";
     private const string EndOfText = "\x03";
@@ -73,13 +76,20 @@ internal static partial class TextCommands
     /// </summary>
     /// <param name="line">The command, with all of its text</param>
     /// <param name="isTopLevel">True if the command belongs to the root</param>
+    /// <param name="removePastedDelimiters">True to also remove the letters that are left from pasting a ^C to a device, which are on a line of their own before the text</param>
     /// <returns>The command with the new delimiter, or the same command if it has a delimiter that can be typed</returns>
-    public static string ReplaceDisplayedDelimiter(string line, bool isTopLevel)
+    public static string ReplaceDisplayedDelimiter(string line, bool isTopLevel, bool removePastedDelimiters)
     {
         if (Split(line, isTopLevel) is not { } parts || parts.Delimiter is not (DisplayedEndOfText or EndOfText))
             return line;
 
-        var delimiterIndex = TypedDelimiters.AsSpan().IndexOfAnyExcept(parts.Text);
+        var text = parts.Text;
+
+        // the letters cannot be told apart from the text when they are on the same line, since the text can start with a word such as CCNA
+        if (removePastedDelimiters && text.AsSpan().TrimStart('C') is ['\r' or '\n', ..] textWithoutLetters)
+            text = textWithoutLetters.ToString();
+
+        var delimiterIndex = TypedDelimiters.AsSpan().IndexOfAnyExcept(text);
 
         // every one of them is in the text
         if (delimiterIndex < 0)
@@ -87,7 +97,7 @@ internal static partial class TextCommands
 
         var delimiter = TypedDelimiters[delimiterIndex];
 
-        return $"{parts.Name} {delimiter}{parts.Text}{delimiter}";
+        return $"{parts.Name} {delimiter}{text}{delimiter}";
     }
 
     /// <summary>
@@ -131,7 +141,7 @@ internal static partial class TextCommands
     private static Match? MatchText(string command, bool isTopLevel)
     {
         // most commands do not have text, and this is faster than the regular expressions
-        if (command.AsSpan().IndexOfAny('^', '\x03') < 0 && !command.StartsWith("banner", StringComparison.Ordinal))
+        if (!Array.Exists(CommandPrefixes, prefix => command.StartsWith(prefix, StringComparison.Ordinal)))
             return null;
 
         var match = DelimitedCommandRegex.Match(command);

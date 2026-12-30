@@ -146,7 +146,7 @@ namespace Bitvantage.Cisco
                 {
                     if (!patchSections.TryGetValue(ancestor, out var existingParent))
                     {
-                        parent = parent.AddCopy(TextCommands.ReplaceDisplayedDelimiter(ancestor.Line!, GetSourceParent(ancestor).IsRoot));
+                        parent = parent.AddCopy(TextCommands.ReplaceDisplayedDelimiter(ancestor.Line!, GetSourceParent(ancestor).IsRoot, false));
                         patchSections.Add(ancestor, parent);
 
                         memberships[parent] = ancestor == section ? SectionMembership.Second : Merged.SectionMatch[ancestor];

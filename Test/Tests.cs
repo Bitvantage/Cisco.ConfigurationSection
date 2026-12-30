@@ -1166,7 +1166,9 @@ public class Tests
 
         Assert.That(section.Descendants().Count(), Is.EqualTo(222));
 
-        Assert.That(section.ToString(), Is.EqualTo(TestData.RouterConfiguration01 + Environment.NewLine));
+        
+        // the ^C delimiter cannot be typed, so it is written as another character, without the C that was added when the banner was pasted
+        Assert.That(section.ToString(), Is.EqualTo(TestData.RouterConfiguration01.Replace("^CC", "#").Replace("^C", "#") + Environment.NewLine));
     }
 
     [Test(Description = "Blank leading lines are ignored")]
@@ -3288,7 +3290,7 @@ public class Tests
 
         Assert.That(section.Line, Is.EqualTo(command.TrimEnd().Replace("\n", Environment.NewLine)));
         Assert.That(configuration.GetOrAdd(command), Is.SameAs(section));
-        Assert.That(ConfigurationSection.Parse(configuration.ToString()).Select(item => item.Line), Is.EqualTo(configuration.Select(item => item.Line)));
+        Assert.That(ConfigurationSection.Parse(configuration.ToString()).Select(item => item.Line), Is.EqualTo(configuration.Select(item => item.Line!.Replace("^C", "#"))));
 
         // the text is only recognized at the top level
         Assert.Throws<ArgumentException>(() => configuration["vlan 10"].Add(command));
@@ -3425,7 +3427,8 @@ public class Tests
         var configuration = ConfigurationSection.Parse(text);
 
         Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { "hostname a", command, "vlan 10", "end" }));
-        Assert.That(configuration.ToString(), Is.EqualTo(text));
+        Assert.That(configuration.ToString(), Is.EqualTo(text.Replace(delimiter, "#")));
+        Assert.That(ConfigurationSection.Compare(configuration, ConfigurationSection.Parse(configuration.ToString())).Differences().Section, Is.Empty);
         Assert.That(configuration.TryAdd(configuration[1].Line!), Is.False);
 
         var patch = ConfigurationSection.Compare(configuration, ConfigurationSection.Parse("hostname a\nvlan 10\nend\n")).Patch();
@@ -3454,7 +3457,8 @@ public class Tests
 
         var configuration = ConfigurationSection.Parse(text);
 
-        Assert.That(configuration.ToString(), Is.EqualTo(text));
+        Assert.That(configuration.ToString(), Is.EqualTo(text.Replace("^C", "#")));
+        Assert.That(ConfigurationSection.Parse(configuration.ToString()).ToString(), Is.EqualTo(configuration.ToString()));
         Assert.That(configuration.Select(section => section.Count), Is.EqualTo(new[] { 2, 2, 2, 0 }));
 
         var section = new ConfigurationSection().Add("parameter-map type webauth global");
@@ -3892,5 +3896,33 @@ public class Tests
         var patch = ConfigurationSection.Compare(new ConfigurationSection(), ConfigurationSection.Parse(second)).Patch();
 
         Assert.That(patch.Section.ToString(), Is.EqualTo($"{expected}\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [TestCase("banner motd ^C\nAuthorized\n^C", "banner motd #\nAuthorized\n#", Description = "The delimiter can be typed")]
+    [TestCase("banner motd ^CC\nAuthorized\n^C", "banner motd #\nAuthorized\n#", Description = "Pasted once")]
+    [TestCase("banner motd ^CCCCC\nAuthorized\n^C", "banner motd #\nAuthorized\n#", Description = "Pasted many times")]
+    [TestCase("banner motd \u0003CC\nAuthorized\n\u0003", "banner motd #\nAuthorized\n#")]
+    [TestCase("banner motd ^CCCNA lab^C", "banner motd #CCNA lab#", Description = "The text starts with the letter")]
+    [TestCase("banner motd ^CCCNA lab\nAuthorized\n^C", "banner motd #CCNA lab\nAuthorized\n#")]
+    [TestCase("banner motd ^CCall #noc^C", "banner motd @Call #noc@")]
+    [TestCase("banner motd #CC\nAuthorized\n#", "banner motd #CC\nAuthorized\n#", Description = "It was not pasted with ^C")]
+    [TestCase("banner motd ^Citation^", "banner motd ^Citation^")]
+    public void TextToString01(string text, string expected)
+    {
+        var configuration = ConfigurationSection.Parse(text + "\nvlan 10\n");
+
+        Assert.That(configuration.ToString(), Is.EqualTo($"{expected}\nvlan 10\n".Replace("\n", Environment.NewLine)));
+        Assert.That(configuration[0].ToString(), Is.EqualTo($"{expected}\n".Replace("\n", Environment.NewLine)));
+        Assert.That(ConfigurationSection.Parse(configuration.ToString()).ToString(), Is.EqualTo(configuration.ToString()));
+    }
+
+    [TestCase("aaa authentication login default group tacacs+ local")]
+    [TestCase("ip admission auth-proxy-banner file flash:banner.txt")]
+    [TestCase("ip access-list extended TEST")]
+    [TestCase("menu TEST text 1 #one")]
+    [TestCase("aaa authentication banner #never closed")]
+    public void Text04(string command)
+    {
+        Assert.That(ConfigurationSection.Parse($"{command}\nvlan 10\n"), Has.Count.EqualTo(2));
     }
 }

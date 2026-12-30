@@ -1846,14 +1846,26 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     Gets the command the way that it can be typed on a device
+    /// </summary>
+    private string GetTypedLine()
+    {
+        return TextCommands.ReplaceDisplayedDelimiter(Line!, Parent?.IsRoot ?? true, true);
+    }
+
+    /// <summary>
     ///     Writes this section and everything below it as the text of a configuration
     /// </summary>
+    /// <remarks>
+    ///     A device displays the delimiter of a banner as ^C, but it does not read a ^C that is pasted as one character.
+    ///     Such a banner is written with a delimiter that can be typed, such as #, and without the lines of the letter C that are left from pasting it before.
+    /// </remarks>
     public override string ToString()
     {
         var output = new StringBuilder();
 
         if (!IsRoot)
-            output.AppendLine(Line);
+            output.AppendLine(GetTypedLine());
 
         var indentions = new Stack<string>();
 
@@ -1869,7 +1881,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             while (indentions.TryPop(out var indention))
                 output.Append(indention);
 
-            output.AppendLine(section.Line);
+            output.AppendLine(section.GetTypedLine());
         }
 
         return output.ToString();
