@@ -68,6 +68,42 @@ configuration
     .Add("duplex full");
 ```
 
+The TryAdd() method only adds a command that is not there yet. It returns false and leaves the configuration alone when the command already exists.
+```csharp
+var isAdded = configuration.TryAdd("ip routing");
+```
+
+### Copying a Node to Another Configuration
+A node is copied when it is added to another node, and the new copy is returned. The Add() method adds the copy to the node that it is called on. The AddWithAncestors() method adds the copy to the same place that the original has in its own configuration, and creates the parents that are missing.
+```csharp
+var source = ConfigurationSection.Parse("""
+    router bgp 65000
+     bgp log-neighbor-changes
+     address-family ipv4
+      network 10.0.0.0
+    """);
+
+var destination = new ConfigurationSection();
+
+// adds router bgp 65000, address-family ipv4, and network 10.0.0.0
+destination.AddWithAncestors(source["router bgp 65000"]["address-family ipv4"]["network 10.0.0.0"]);
+```
+
+### Removing a Node
+The parent is returned when a node is removed.
+```csharp
+configuration["interface GigabitEthernet0/1"]
+    .Remove("speed 1000")
+    .Remove("duplex full")
+    .Add("shutdown");
+```
+
+### Changing the Indentation
+All of the children of a node have the same indentation, which is a property of the parent. A value of zero indents the children by one space, which is the default for a new node.
+```csharp
+configuration["interface GigabitEthernet0/1"].AdditionalChildIndention = 1;
+```
+
 ### Updating a Node
 Nodes are immutable; however an existing node can be replaced by another node
 ```csharp
@@ -148,3 +184,51 @@ var interfaces = sectionMatches
         Mask = IPAddress.Parse(item.Match!.Groups["mask"].Value)
     }).ToList();
 ```
+
+## Parsing Options
+Comments are part of the configuration by default. The RemoveComments option leaves out the lines that start with ! or #, and does not change the text of banners.
+```csharp
+var configuration = ConfigurationSection.Parse(text, new ConfigurationOptions { RemoveComments = true });
+```
+
+### Working with Ranges, Passwords, and Interfaces
+A section factory creates a specialized node for the commands that it recognizes. The library has factories for lists of numbers, passwords, and interfaces. All other commands are ordinary nodes.
+```csharp
+var options = new ConfigurationOptions
+{
+    SectionFactories = [InterfaceSection.TryCreate, PasswordSection.TryCreate, RangeSection.AllowedVlans]
+};
+
+var configuration = ConfigurationSection.Parse("""
+    enable secret 9 $9$abc
+    interface GigabitEthernet0/1
+     switchport trunk allowed vlan 10,20-22
+     switchport trunk allowed vlan add 30
+     shutdown
+    """, options);
+
+foreach (var interfaceSection in configuration.OfType<InterfaceSection>())
+{
+    interfaceSection.Description = $"Uplink {interfaceSection.Name}";
+    interfaceSection.IsShutdown = false;
+}
+
+// the numbers include the VLANs from every command that the list is spread over
+var allowedVlans = configuration.Descendants().OfType<RangeSection>().First();
+allowedVlans.Update(allowedVlans.Numbers.Append(40));
+```
+
+RangeSection.CreateFactory() creates a factory for other commands that end with a list of numbers. A factory for a new type of node is a function that returns an instance of a class that inherits from ConfigurationSection, or null when it does not recognize the command.
+
+## Discovering Command Syntax
+The CommandSyntaxExplorer class discovers the syntax of commands from the context sensitive help of a device. The library does not connect to devices, so it needs a function that types a partial command followed by a question mark, returns the output, and then erases the partial command. The function must never send a line ending, since that would run the command.
+```csharp
+var explorer = new CommandSyntaxExplorer((command, cancellationToken) => GetHelpFromDevice(command, cancellationToken));
+var syntax = await explorer.ExploreAsync("switchport access");
+
+// switchport access vlan <1-4094>
+foreach (var command in syntax.GetCommands())
+    Console.WriteLine(command);
+```
+
+The number of requests and the depth are limited, since some commands have a very large number of combinations. A command that was not explored to its end is followed by three dots.
