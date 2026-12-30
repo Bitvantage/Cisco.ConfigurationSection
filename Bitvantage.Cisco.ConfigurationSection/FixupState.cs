@@ -96,9 +96,14 @@ internal class FixupState
     /// </summary>
     public void ApplyToConfiguration(ConfigurationSection configuration)
     {
+        // most fixups only change lines, and then there is nothing to copy or compare
+        var fixups = Options.Fixups.Where(OverridesOnParsed).ToList();
+        if (fixups.Count == 0)
+            return;
+
         var originalConfiguration = configuration.CloneSelf(configuration);
 
-        foreach (var fixup in Options.Fixups)
+        foreach (var fixup in fixups)
         {
             fixup.OnParsed(configuration);
 
@@ -109,6 +114,13 @@ internal class FixupState
             RecordDifferences(fixup, originalConfiguration, configuration);
             originalConfiguration = configuration.CloneSelf(configuration);
         }
+    }
+
+    private static bool OverridesOnParsed(ConfigurationFixup fixup)
+    {
+        Action<ConfigurationSection> onParsed = fixup.OnParsed;
+
+        return onParsed.Method.DeclaringType != typeof(ConfigurationFixup);
     }
 
     /// <summary>
