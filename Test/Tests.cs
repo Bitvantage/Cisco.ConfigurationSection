@@ -3346,4 +3346,15 @@ public class Tests
 
         Assert.That(ConfigurationSection.Compare(first, first).Patch().Section, Is.Empty);
     }
+
+    [TestCase("no description\n", "description test\n", "> description test\n")]
+    [TestCase("no ip redirects\n", "ip redirects-other\n", "< ip redirects\n> ip redirects-other\n")]
+    [TestCase("no logging console\n", "logging console\n", "> logging console\n")]
+    [TestCase("banner motd ^C\nhello\n^C\n", "", "< no banner motd\n")]
+    public void ComparePatchRemoval01(string first, string second, string expected)
+    {
+        var patch = ConfigurationSection.Compare(ConfigurationSection.Parse(first), ConfigurationSection.Parse(second)).Patch();
+
+        Assert.That(patch.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+    }
 }

@@ -78,9 +78,10 @@ namespace Bitvantage.Cisco
             var memberships = new Dictionary<ConfigurationSection, SectionMembership>();
             var patchSections = new Dictionary<ConfigurationSection, ConfigurationSection>();
             var removedGroups = new HashSet<string>();
+            var newCommandPrefixes = new Dictionary<ConfigurationSection, HashSet<string>>();
             foreach (var section in sections)
             {
-                var removalCommand = GetRemovalCommand(section);
+                var removalCommand = GetRemovalCommand(section, newCommandPrefixes);
                 if (removalCommand == null)
                     continue;
 
@@ -187,8 +188,10 @@ namespace Bitvantage.Cisco
         /// <summary>
         /// Gets the command that removes a <see cref="ConfigurationSection"/>
         /// </summary>
+        /// <param name="section">The section to remove</param>
+        /// <param name="newCommandPrefixes">The start of the new commands of each parent, which is filled in when it is needed</param>
         /// <returns>The command, or null if there is nothing to remove</returns>
-        private string? GetRemovalCommand(ConfigurationSection section)
+        private string? GetRemovalCommand(ConfigurationSection section, Dictionary<ConfigurationSection, HashSet<string>> newCommandPrefixes)
         {
             var command = section.Command;
 
@@ -214,13 +217,30 @@ namespace Bitvantage.Cisco
                 return null;
 
             // the positive form is replaced by a new command, such as 'no description' by 'description test'
-            var isReplaced = section
-                .Parent!
-                .Children()
-                .Where(item => Merged.SectionMatch[item] == SectionMembership.Second)
-                .Any(item => item.Command == positiveCommand || item.Command.StartsWith($"{positiveCommand} ", StringComparison.Ordinal));
+            if (!newCommandPrefixes.TryGetValue(section.Parent!, out var prefixes))
+                newCommandPrefixes.Add(section.Parent!, prefixes = GetNewCommandPrefixes(section.Parent!));
 
-            return isReplaced ? null : positiveCommand;
+            return prefixes.Contains(positiveCommand) ? null : positiveCommand;
+        }
+
+        /// <summary>
+        /// Gets the start of every command that is new in a section, up to each of its words.
+        /// For 'description test' these are 'description' and 'description test'.
+        /// </summary>
+        private HashSet<string> GetNewCommandPrefixes(ConfigurationSection parent)
+        {
+            var prefixes = new HashSet<string>();
+
+            foreach (var section in parent.Children().Where(item => Merged.SectionMatch[item] == SectionMembership.Second))
+            {
+                var command = section.Command;
+                prefixes.Add(command);
+
+                for (var wordEndIndex = command.IndexOf(' '); wordEndIndex >= 0; wordEndIndex = command.IndexOf(' ', wordEndIndex + 1))
+                    prefixes.Add(command[..wordEndIndex]);
+            }
+
+            return prefixes;
         }
 
         /// <summary>
