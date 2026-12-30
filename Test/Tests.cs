@@ -3799,4 +3799,18 @@ public class Tests
 
         Assert.That(configuration.Descendants().Select(section => section.Path), Is.EqualTo(new[] { @"\interface A", @"\interface A\interface B", @"\interface A\interface B\! note", @"\vlan 10" }));
     }
+
+    [Test(Description = "The comment after a comment that was moved stays after it")]
+    public void FixupUncomment22()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "! one")
+                line.MoveUnder(line.InsertBefore("interface B"));
+        });
+
+        var configuration = ParseWithFixups("interface A\n shutdown\n ! one\n    ! two\nvlan 10\n", fixup);
+
+        Assert.That(ConfigurationSection.Parse(configuration.ToString()).Descendants().Select(section => section.Path), Is.EqualTo(configuration.Descendants().Select(section => section.Path)));
+    }
 }

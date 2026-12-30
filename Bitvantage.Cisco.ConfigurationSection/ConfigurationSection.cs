@@ -1370,9 +1370,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
             var isComment = StartsWithCommentCharacter(command);
 
-            // a fixup can change a comment to a command, which can have the comments after it
+            // a fixup can move a comment, or change it to a command that can have the comments after it
             if (!isComment)
                 previousCommentLevel = int.MaxValue;
+            else if (isMoved)
+                previousCommentLevel = indentionLevel;
 
             if (options.RemoveComments && isComment)
                 continue;
