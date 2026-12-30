@@ -31,7 +31,16 @@ namespace Bitvantage.Cisco
         /// </summary>
         public static bool HasTextLines(string command)
         {
-            return command.StartsWith("certificate ", StringComparison.Ordinal) || command is "key-string" or "http-raw-request";
+            return command.StartsWith("certificate ", StringComparison.Ordinal) || StartsTextEntry(command);
+        }
+
+        /// <summary>
+        /// Determines if a command starts the entry of text, such as a public key.
+        /// A device also starts the entry when the command is negated, and then reads everything after it as text.
+        /// </summary>
+        public static bool StartsTextEntry(string command)
+        {
+            return command is "key-string" or "http-raw-request";
         }
 
         /// <summary>

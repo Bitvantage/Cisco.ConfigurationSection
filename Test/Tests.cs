@@ -3981,10 +3981,9 @@ public class Tests
         Assert.That(first[0], Has.Count.EqualTo(2));
         Assert.That(ConfigurationSection.Compare(first, second).Patch().ToString(), Is.EqualTo("""
               crypto key pubkey-chain rsa
-               named-key test signature
-            <   no key-string
+            <  no named-key test signature
               crypto key pubkey-chain rsa
-               named-key test signature
+            >  named-key test signature
             >   key-string
             >    30820122 300D0609
             >    AAAAAAAA 0001
@@ -4446,5 +4445,14 @@ public class Tests
         var patch = PatchWithFixups("access-list 10 10 permit 10.0.0.1\naccess-list 10 20 permit 10.0.0.2\naccess-list 100 permit ip any any\n", "access-list 10 10 permit 10.0.0.1\naccess-list 100 permit ip any any\n");
 
         Assert.That(patch.Section.ToString(), Is.EqualTo("no access-list 10\naccess-list 10 10 permit 10.0.0.1\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [TestCase("crypto key pubkey-chain rsa\n named-key A\n  key-string\n   3082 0001\n  quit\n", "crypto key pubkey-chain rsa\n named-key A\n", "crypto key pubkey-chain rsa\n no named-key A\ncrypto key pubkey-chain rsa\n named-key A\n")]
+    [TestCase("crypto key pubkey-chain rsa\n named-key A\n  key-string\n   3082 0001\n  quit\n", "crypto key pubkey-chain rsa\n", "crypto key pubkey-chain rsa\n no named-key A\n")]
+    [TestCase("ip sla 1\n http raw http://192.0.2.1\n http-raw-request\n  GET /a\n  exit\n", "ip sla 1\n http raw http://192.0.2.1\n http-raw-request\n  GET /b\n  exit\n", "no ip sla 1\nip sla 1\n http raw http://192.0.2.1\n http-raw-request\n  GET /b\n  exit\n")]
+    public void PatchFixupTextEntry01(string first, string second, string expected)
+    {
+        // the device reads everything after 'no key-string' and 'no http-raw-request' as text
+        Assert.That(PatchWithFixups(first, second).Section.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
     }
 }
