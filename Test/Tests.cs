@@ -4288,4 +4288,24 @@ public class Tests
         Assert.That(() => new DependentLinesFixup(commandPattern, dependentPattern), Throws.InstanceOf<ArgumentException>());
         Assert.DoesNotThrow(() => new DependentLinesFixup("^a$", @"^\p{Lu}{2}$"));
     }
+
+    [TestCase(" vrf forwarding A\n", " vrf forwarding B\n", " no vrf forwarding A\ninterface Gi0/1\n vrf forwarding B\n", Description = "The interface is moved to another VRF")]
+    [TestCase("", " vrf forwarding A\n", " vrf forwarding A\n", Description = "The interface is added to a VRF")]
+    [TestCase(" ip vrf forwarding A\n", "", " no ip vrf forwarding A\ninterface Gi0/1\n", Description = "The interface is removed from a VRF")]
+    public void PatchFixupVrf01(string first, string second, string expected)
+    {
+        const string addresses = " ip address 10.0.0.1 255.255.255.0\n ip address 10.0.1.1 255.255.255.0 secondary\n ipv6 address 2001:DB8::1/64\n";
+
+        var patch = PatchWithFixups($"interface Gi0/1\n{first}{addresses} negotiation auto\n", $"interface Gi0/1\n{second}{addresses} negotiation auto\n");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected}{addresses}".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "Only the VRF of an interface removes other commands")]
+    public void PatchFixupVrf02()
+    {
+        var patch = PatchWithFixups("aaa group server radius A\n ip vrf forwarding A\n ip radius source-interface Loopback0\n", "aaa group server radius A\n ip vrf forwarding B\n ip radius source-interface Loopback0\n");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo("aaa group server radius A\n no ip vrf forwarding A\naaa group server radius A\n ip vrf forwarding B\n".Replace("\n", Environment.NewLine)));
+    }
 }

@@ -22,6 +22,7 @@ public static class PatchFixups
         new NoIpAddressFixup(),
         new BannerFixup(),
         new NumberedAccessListFixup(),
-        new BgpNeighborFixup()
+        new BgpNeighborFixup(),
+        new VrfForwardingFixup()
     ];
 }
