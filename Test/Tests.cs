@@ -3302,4 +3302,18 @@ public class Tests
         Assert.That(configuration.Add("vlan 10 \t\r\n").Line, Is.EqualTo("vlan 10"));
         Assert.That(configuration.TryAdd("vlan 10 "), Is.False);
     }
+
+    [Test(Description = "A copy that was not added does not use the list of its new parent")]
+    public void RangeSection03()
+    {
+        var configuration = ConfigurationSection.Parse("interface Ethernet1/1\n switchport trunk allowed vlan 10\ninterface Ethernet1/2\n switchport trunk allowed vlan 20\n", SpecializedOptions);
+        var text = configuration.ToString();
+        var copy = (RangeSection)configuration[0][0].CloneSelf(configuration[1]);
+
+        Assert.That(copy.Numbers, Is.EqualTo(new[] { 10 }));
+        copy.Update(new[] { 30 });
+        Assert.That(copy.Numbers, Is.EqualTo(new[] { 30 }));
+        Assert.Throws<InvalidOperationException>(() => copy.Update(Enumerable.Range(1, 100).Select(number => number * 2)));
+        Assert.That(configuration.ToString(), Is.EqualTo(text));
+    }
 }

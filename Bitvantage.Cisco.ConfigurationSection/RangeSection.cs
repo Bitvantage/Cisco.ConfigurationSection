@@ -44,6 +44,7 @@ public partial class RangeSection : ConfigurationSection
 
     /// <summary>
     ///     The numbers in the list, in increasing order. This includes the numbers from all of the commands that the list is spread over.
+    ///     Commands that take numbers away, such as 'switchport trunk allowed vlan remove 5', are not part of a generated configuration and are ignored.
     /// </summary>
     public IReadOnlyList<int> Numbers => GetListSections()
         .SelectMany(section => ParseNumbers(section.GetNumberList())!)
@@ -87,8 +88,8 @@ public partial class RangeSection : ConfigurationSection
 
         var lines = CreateLines(sortedNumbers);
 
-        if (lines.Count > 1 && Parent == null)
-            throw new InvalidOperationException("The list needs more than one command, but the section does not have a parent to add them to");
+        if (lines.Count > 1 && !HasSiblings)
+            throw new InvalidOperationException("The list needs more than one command, but the section was not added to a parent");
 
         foreach (var section in GetListSections().Where(section => section != this).ToList())
             section.RemoveSelf();
@@ -132,15 +133,20 @@ public partial class RangeSection : ConfigurationSection
     }
 
     /// <summary>
+    ///     A copy has a parent, but it is not one of its children until it is added
+    /// </summary>
+    private bool HasSiblings => Parent != null && Parent.IndexOf(this) >= 0;
+
+    /// <summary>
     ///     The sections of all of the commands that the list is spread over
     /// </summary>
     private IEnumerable<RangeSection> GetListSections()
     {
         // without a keyword that continues the list, every command is a list of its own
-        if (Parent == null || _continuationKeyword == null)
+        if (!HasSiblings || _continuationKeyword == null)
             return [this];
 
-        return Parent
+        return Parent!
             .Children()
             .OfType<RangeSection>()
             .Where(section => section._prefix == _prefix);
