@@ -66,9 +66,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     private string Indention => _unevenIndention ?? Parent?._childIndention ?? " ";
 
     /// <summary>
-    ///     The whitespace between the start of this section and the start of its children
+    ///     The whitespace between the start of this section and the start of its last child, or null if there are no children.
+    ///     A line that is parsed after the last child has to line up with it, even if the children do not line up with each other.
     /// </summary>
-    internal string ChildIndention => _childIndention;
+    internal string? LastChildIndention => _children.Count > 0 ? _children[^1].Indention : null;
 
     /// <summary>
     ///     The number of characters that the children of this section are indented by, past the one that is needed to make them children.

@@ -190,7 +190,7 @@ public class LineContext
             throw new ArgumentException("The end command has to be last", nameof(command));
 
         // line up with this line, unless there already are siblings to line up with
-        var indention = Parent.Count > 0 ? Parent.ChildIndention : new string(' ', IndentionLevel - _openSections[ParentIndex].IndentionLevel);
+        var indention = Parent.LastChildIndention ?? new string(' ', IndentionLevel - _openSections[ParentIndex].IndentionLevel);
         var newSection = Parent.AddParsedSection(command, indention, _state.Options);
 
         // the new section closes the ones after the parent, the same way that a line in the text does

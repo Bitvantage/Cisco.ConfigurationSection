@@ -66,8 +66,12 @@ internal class FixupState
                 break;
         }
 
+        // a block also ends when a line in it is moved out of it
+        while (_shiftedBlocks.TryPeek(out var openBlock) && context.IndentionLevel <= openBlock.ShiftedIndentionLevel)
+            _shiftedBlocks.Pop();
+
         if (context.ChildShift != 0)
-            _shiftedBlocks.Push(new ShiftedBlock(indentionLevel, currentShift + context.ChildShift));
+            _shiftedBlocks.Push(new ShiftedBlock(indentionLevel, context.IndentionLevel, currentShift + context.ChildShift));
 
         return context;
     }
@@ -97,7 +101,7 @@ internal class FixupState
     /// </summary>
     public string GetChildIndention(ConfigurationSection section)
     {
-        return section.Count > 0 ? section.ChildIndention : _defaultIndention;
+        return section.LastChildIndention ?? _defaultIndention;
     }
 
     private void RecordDifferences(ConfigurationFixup fixup, ConfigurationSection originalConfiguration, ConfigurationSection configuration)
@@ -153,5 +157,8 @@ internal class FixupState
     /// <summary>
     ///     The lines that are indented more than a line that was moved together with its children
     /// </summary>
-    private readonly record struct ShiftedBlock(int IndentionLevel, int Shift);
+    /// <param name="IndentionLevel">The indent level of the line that was moved, the way that the device wrote it</param>
+    /// <param name="ShiftedIndentionLevel">The indent level that the line was moved to</param>
+    /// <param name="Shift">The number of characters that the lines below it are moved by</param>
+    private readonly record struct ShiftedBlock(int IndentionLevel, int ShiftedIndentionLevel, int Shift);
 }

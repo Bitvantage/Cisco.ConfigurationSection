@@ -220,6 +220,119 @@ allowedVlans.Update(allowedVlans.Numbers.Append(40));
 
 RangeSection.CreateFactory() creates a factory for other commands that end with a list of numbers. A factory for a new type of node is a function that returns an instance of a class that inherits from ConfigurationSection, or null when it does not recognize the command.
 
+## Repairing Mangled Configurations
+Some software versions generate a configuration with a command at the wrong indent level. The device still accepts the command the normal way, but the parser uses the indentation to find the parent of each command. A fixup is a class that corrects these mistakes while the configuration is parsed. The ToString() method writes the corrected configuration.
+
+### Writing a Fixup
+A fixup inherits from ConfigurationFixup and overrides the OnLine() method, which is called for each line before the line is added to the tree. In the following configuration, the device wrote the neighbor command one level too shallow.
+```
+version 16.9
+router bgp 65000
+ neighbor 10.0.0.1 remote-as 65001
+ address-family ipv4
+  neighbor 10.0.0.1 activate
+ exit-address-family
+ address-family vpnv4
+ neighbor 10.0.0.1 activate
+ exit-address-family
+```
+
+This fixup moves the command to the address family that it belongs to. The conditions limit the fixup to the version and the address family that have the problem.
+```csharp
+public class MisplacedActivateFixup : ConfigurationFixup
+{
+    public override void OnLine(LineContext line)
+    {
+        if (!line.Command.StartsWith("neighbor ") || !line.Command.EndsWith(" activate"))
+            return;
+
+        if (line.Root.Contains("version 16.9") && line.FindOpen("address-family vpnv4") is { } addressFamily)
+            line.MoveUnder(addressFamily);
+    }
+}
+```
+
+Fixups are part of the parsing options. They are used in order, and each fixup sees the changes of the ones before it.
+```csharp
+var options = new ConfigurationOptions { Fixups = [new MisplacedActivateFixup()] };
+var configuration = ConfigurationSection.Parse(text, options);
+```
+
+### Deciding if a Line Is Wrong
+The same command can be valid at more than one level, so a fixup can look at everything before and after the line. The LineContext class has the following properties and methods.
+
+| Member | Description |
+| --- | --- |
+| Command | The command, with the changes that were already made to it |
+| Source | The line as the device wrote it, with its line number and indentation |
+| Parent | The node that the line is going to be added to |
+| PreviousSection | The node that was added before the line |
+| OpenSections | The nodes that the line can belong to, which are the previous node and its ancestors |
+| FindOpen() | Finds one of the open nodes by its command |
+| Root | The root of the tree, with everything that was parsed before the line |
+| NextLine | The next line that is not blank |
+| UnparsedLines | All of the lines after this one that are not blank |
+| Lines and Index | Every line of the text, and the position of this line |
+
+The following fixup needs the next line to recognize the problem. A switchport command at the top level belongs to the interface before it when the next line is indented.
+```csharp
+public class MisplacedSwitchportFixup : ConfigurationFixup
+{
+    public override void OnLine(LineContext line)
+    {
+        if (line.Command != "switchport" || line.NextLine?.IndentionLevel is null or 0)
+            return;
+
+        if (line.PreviousSection?.BaseCommand is { } section && section.Command.StartsWith("interface "))
+            line.MoveUnder(section);
+    }
+}
+```
+
+### Changing a Line
+The LineContext class has a method for each type of change.
+
+| Method | Description |
+| --- | --- |
+| MoveUnder() | Moves the line to the root or to one of the open nodes |
+| Replace() | Changes the command |
+| Remove() | Leaves the line out of the configuration |
+| InsertBefore() | Adds a command that the device left out, and returns the new node |
+
+The MoveUnder() method only moves a single line by default. The lines below it keep their own indentation, and are added to the tree as if the device had written the moved line at the correct level. Set withChildren to true when the lines below it are also at the wrong level.
+```csharp
+line.MoveUnder(policyMap, withChildren: true);
+```
+
+A line can only move to a node that is still open, since any other move changes the order of the configuration. The OnParsed() method can make those changes.
+
+### Changing the Whole Configuration
+The OnParsed() method is called once after all of the lines are parsed. The tree can be changed with the same methods as any other configuration.
+```csharp
+public class DuplicateLoggingFixup : ConfigurationFixup
+{
+    public override void OnParsed(ConfigurationSection configuration)
+    {
+        foreach (var duplicate in configuration.Find("logging buffered 4096").Skip(1))
+            duplicate.RemoveSelf();
+    }
+}
+```
+
+The OnLine() method is the better choice for a line at the wrong indent level. By the time that OnParsed() is called, the lines after the misplaced line can also have the wrong parent.
+
+### Checking What Was Changed
+Every change is recorded in the AppliedFixups property of the root. The parser records the changes, so a fixup does not need any code for it.
+```csharp
+foreach (var appliedFixup in configuration.AppliedFixups)
+    Console.WriteLine(appliedFixup);
+```
+```
+MisplacedActivateFixup: line 8 'neighbor 10.0.0.1 activate' moved under \router bgp 65000\address-family vpnv4
+```
+
+The list is empty when the device generated the configuration correctly. A fixup that no longer appears in the list for any device can be removed.
+
 ## Discovering Command Syntax
 The CommandSyntaxExplorer class discovers the syntax of commands from the context sensitive help of a device. The library does not connect to devices, so it needs a function that types a partial command followed by a question mark, returns the output, and then erases the partial command. The function must never send a line ending, since that would run the command.
 ```csharp

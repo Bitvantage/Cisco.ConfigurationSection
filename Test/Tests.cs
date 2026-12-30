@@ -3116,4 +3116,46 @@ public class Tests
         Assert.That(configuration.OfType<InterfaceSection>().Select(section => section.Name), Is.EqualTo(new[] { "Ethernet1/1", "Ethernet1/2" }));
         Assert.That(configuration, Has.Count.EqualTo(2));
     }
+
+    [Test(Description = "A block that moved ends when one of its lines is moved out of it")]
+    public void FixupMove08()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command.StartsWith("class ") && line.PreviousSection?.BaseCommand is { } section && section.Command.StartsWith("policy-map "))
+                line.MoveUnder(section, line.Source.IndentionLevel == 0);
+        });
+
+        // only the first class is at the wrong level, but the second one looks like its child
+        var configuration = ParseWithFixups("policy-map A\nclass X\n police 1\n class Y\n  police 2\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("policy-map A\n class X\n  police 1\n class Y\n  police 2\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "A line that is moved lines up with the last child when the children are uneven")]
+    public void FixupMove09()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "d")
+                line.MoveUnder(line.FindOpen("a")!);
+        });
+
+        var configuration = ParseWithFixups("a\n   b\n  c\nd\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("a\n   b\n  c\n  d\n".Replace("\n", Environment.NewLine)));
+        Assert.That(ConfigurationSection.Parse(configuration.ToString())["a"], Has.Count.EqualTo(3));
+
+        // a line that is inserted at the top level closes the section
+        var insertFixup = new TestFixup(line =>
+        {
+            if (line.Command != "d")
+                return;
+
+            line.InsertBefore("c");
+            line.MoveUnder(line.Root["a"]);
+        });
+
+        Assert.Throws<InvalidOperationException>(() => ParseWithFixups("a\n   b\n  c\nd\n", insertFixup));
+    }
 }
