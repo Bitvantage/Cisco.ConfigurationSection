@@ -6,6 +6,7 @@ PM> NuGet\Install-Package Bitvantage.Cisco.ConfigurationSection
 ```
 
 ## Quick Start
+The Parse() method reads the text of a configuration, such as the output of show running-config.
 ```csharp
 var configuration = """
         !
@@ -16,10 +17,61 @@ var configuration = """
         service timestamps log datetime msec
         service password-encryption
         service compress-config
+        !
+        interface GigabitEthernet0/1
+         description Uplink to Core Switch
+         ip address 192.168.1.1 255.255.255.0
+        !
+        interface GigabitEthernet0/2
+         description Spare
+         no ip address
+         shutdown
+        !
         """;
 
 var configurationSection = ConfigurationSection.Parse(configuration);
+```
 
+### Checking if a Command Exists
+The Contains() method checks for a command by its path. The following example checks if password encryption is enabled, and if an interface is shut down.
+```csharp
+var isPasswordEncrypted = configurationSection.Contains("service password-encryption"); // true
+var isShutdown = configurationSection.Contains("interface GigabitEthernet0/2", "shutdown"); // true
+```
+
+The Search() method finds nodes by regular expression, so the same check can be made for every interface.
+```csharp
+foreach (var interfaceSection in configurationSection.Search("^interface "))
+{
+    var state = interfaceSection.Contains("shutdown") ? "shut down" : "not shut down";
+
+    Console.WriteLine($"{interfaceSection.Command} is {state}");
+}
+```
+```
+interface GigabitEthernet0/1 is not shut down
+interface GigabitEthernet0/2 is shut down
+```
+
+A device can leave out a command that is set to its default. On a platform where interfaces are shut down by default, look for the no shutdown command instead.
+
+### Reading a Value
+The TryGet() method gets a node if it exists, and the Match() method reads the values in a command with the groups of a regular expression.
+```csharp
+if (configurationSection.TryGet("interface GigabitEthernet0/1", out var uplink))
+{
+    var descriptionMatch = uplink.Match("^description (?<description>.+)$").FirstOrDefault();
+    var addressMatch = uplink.Match(@"^ip address (?<address>\S+) (?<mask>\S+)$").FirstOrDefault();
+
+    // these are null if the interface does not have the command
+    var description = descriptionMatch?.Match?.Groups["description"].Value; // Uplink to Core Switch
+    var address = addressMatch?.Match?.Groups["address"].Value; // 192.168.1.1
+}
+```
+
+### Changing the Configuration
+Nodes can be added and removed, and the ToString() method writes the updated configuration.
+```csharp
 configurationSection
     .Add("class-map type control subscriber match-all DOT1X")
     .Add("match method dot1x");
