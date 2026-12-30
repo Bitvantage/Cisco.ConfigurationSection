@@ -29,6 +29,14 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     [GeneratedRegex(@"^(Current configuration( with default configurations exposed)? : \d+ bytes|Using \d+ out of \d+ bytes)", RegexOptions.ExplicitCapture)]
     private static partial Regex HeaderRegex { get; }
 
+    // the command that was typed to show the configuration, such as 'Switch#show running-config'
+    [GeneratedRegex(@"^[^\s#>]+[#>]\s*(do\s+)?(sh\w*|more)\s", RegexOptions.ExplicitCapture)]
+    private static partial Regex ShowCommandRegex { get; }
+
+    // the prompt that a device prints after the configuration, such as 'Switch#'
+    [GeneratedRegex(@"^[^\s#>]+[#>]$")]
+    private static partial Regex PromptRegex { get; }
+
     // the text is everything after the type of the banner, starting with the delimiter
     [GeneratedRegex(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
     private static partial Regex BannerRegex { get; }
@@ -1277,7 +1285,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             // skip the lines that a device prints before the configuration
             if (isHeader)
             {
-                if (line.Command.StartsWith("Building configuration..."))
+                if (line.Command.StartsWith("Building configuration...") || ShowCommandRegex.IsMatch(line.Command))
                     continue;
 
                 isHeader = false;
@@ -1285,6 +1293,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 if (HeaderRegex.IsMatch(line.Command))
                     continue;
             }
+
+            // skip the prompt after the configuration, which is only there if the configuration does not have an end command
+            if (PromptRegex.IsMatch(line.Command) && configuration.AsSpan(position).IsWhiteSpace())
+                break;
 
             var command = line.Command.ToString();
             var indentionLevel = line.Indention.Length;

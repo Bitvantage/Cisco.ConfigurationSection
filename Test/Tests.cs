@@ -3357,4 +3357,22 @@ public class Tests
 
         Assert.That(patch.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase("Switch#show running-config\nBuilding configuration...\n\nCurrent configuration : 1234 bytes\n!\nversion 15.2\nend\n\nSwitch#")]
+    [TestCase("Switch(config)#do sh run\n!\nversion 15.2\n\nSwitch(config)# \n")]
+    [TestCase("switch-1> more system:running-config\n!\nversion 15.2\nswitch-1>")]
+    public void ParseHeader03(string text)
+    {
+        var configuration = ConfigurationSection.Parse(text);
+
+        Assert.That(configuration.Where(section => section.Command != "end").Select(section => section.Command), Is.EqualTo(new[] { "!", "version 15.2" }));
+    }
+
+    [Test(Description = "Only the first and last line can be a prompt")]
+    public void ParseHeader04()
+    {
+        var configuration = ConfigurationSection.Parse("hostname a\nb#\nc#show d\nvlan 10\n");
+
+        Assert.That(configuration, Has.Count.EqualTo(4));
+    }
 }
