@@ -3785,4 +3785,18 @@ public class Tests
         Assert.That(configuration["interface A"].Select(section => section.Command), Is.EqualTo(new[] { "! note", "no switchport", "shutdown" }));
         Assert.That(ConfigurationSection.Parse(configuration.ToString())["interface A"], Has.Count.EqualTo(3));
     }
+
+    [Test(Description = "The comment after a line that was changed to a command can belong to it")]
+    public void FixupUncomment21()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "! interface B")
+                line.Replace("interface B");
+        });
+
+        var configuration = ParseWithFixups("interface A\n ! interface B\n  ! note\nvlan 10\n", fixup);
+
+        Assert.That(configuration.Descendants().Select(section => section.Path), Is.EqualTo(new[] { @"\interface A", @"\interface A\interface B", @"\interface A\interface B\! note", @"\vlan 10" }));
+    }
 }

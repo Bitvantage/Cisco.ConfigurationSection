@@ -1368,13 +1368,19 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 isMoved = lineContext.IsMoved;
             }
 
-            if (options.RemoveComments && StartsWithCommentCharacter(command))
+            var isComment = StartsWithCommentCharacter(command);
+
+            // a fixup can change a comment to a command, which can have the comments after it
+            if (!isComment)
+                previousCommentLevel = int.MaxValue;
+
+            if (options.RemoveComments && isComment)
                 continue;
 
             var parent = openSections[parentIndex];
 
             // a comment does not have children, and does not end the section that it is in
-            if (StartsWithCommentCharacter(command))
+            if (isComment)
             {
                 parent.Section.AddParsedComment(command, isMoved ? null : line.Indention.ToString(), parent.IndentionLevel, new string(' ', Math.Max(indentionLevel - parent.IndentionLevel, 1)), options);
                 continue;
