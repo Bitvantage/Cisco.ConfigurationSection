@@ -4014,4 +4014,18 @@ public class Tests
         Assert.That(configuration[0].Select(section => section.Last().Command), Is.EqualTo(new[] { "quit", "quit" }));
         Assert.That(ConfigurationSection.Parse(configuration.ToString()).ToString(), Is.EqualTo(configuration.ToString()));
     }
+
+    [Test]
+    public void FixupInsert22()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "quit")
+                line.InsertBefore("30820002");
+        });
+
+        var configuration = ParseWithFixups("crypto pki certificate chain TEST\n   certificate 01\n    30820001\n quit\n", fixup);
+
+        Assert.That(configuration[0][0].Select(section => section.Command), Is.EqualTo(new[] { "30820001", "30820002", "quit" }));
+    }
 }

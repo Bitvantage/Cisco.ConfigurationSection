@@ -67,7 +67,12 @@ internal class FixupState
         var shiftedIndentionLevel = indentionLevel + GetShift(indentionLevel);
         var sourceIndentionLevel = Lines[LineIndex].IndentionLevel;
 
-        var context = new LineContext(this, openSections, ConfigurationSection.FindParentIndex(openSections, shiftedIndentionLevel, command), shiftedIndentionLevel, indentionLevel, sourceIndentionLevel + GetShift(sourceIndentionLevel), command);
+        var parentIndex = ConfigurationSection.FindParentIndex(openSections, shiftedIndentionLevel, command);
+
+        // the quit command can be indented less than the certificate that it closes
+        shiftedIndentionLevel = Math.Max(shiftedIndentionLevel, openSections[parentIndex].IndentionLevel);
+
+        var context = new LineContext(this, openSections, parentIndex, shiftedIndentionLevel, indentionLevel, sourceIndentionLevel + GetShift(sourceIndentionLevel), command);
 
         foreach (var fixup in Options.Fixups)
         {
