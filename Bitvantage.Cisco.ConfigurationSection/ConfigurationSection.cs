@@ -286,10 +286,6 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Add(string line, int additionalIndention)
     {
-        // a configuration only has one end command
-        if (line == "end" && HasEnd())
-            return _children.Last();
-
         return Insert(GetAppendIndex(), line, additionalIndention);
     }
 
@@ -334,8 +330,10 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     private void InsertClones(int index, List<ConfigurationSection> sectionClones)
     {
-        // everything after the end command is ignored when a configuration is parsed
-        // so there can only be one, and it has to be last
+        if (index == _children.Count)
+            index = GetAppendIndex();
+
+        // a configuration only has one end command, and it has to be last
         var endClone = IsRoot ? sectionClones.Find(item => item.Line == "end") : null;
         if (endClone != null)
         {
@@ -643,6 +641,18 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Insert(int index, string line, int additionalIndention)
     {
+        // everything after the end command is ignored when a configuration is parsed
+        // so there can only be one, and it has to be last
+        if (IsRoot && line == "end")
+        {
+            if (HasEnd())
+                return _children.Last();
+
+            index = _children.Count;
+        }
+        else if (index == _children.Count)
+            index = GetAppendIndex();
+
         var newSection = CreateSection(this, line, additionalIndention);
         _children.Insert(index, newSection);
 
@@ -865,7 +875,8 @@ public class ConfigurationSection : IList<ConfigurationSection>
             parentSection._children.Add(newSection);
             openSections.Push(new SectionText(currentIndentionLevel, newSection));
 
-            if (currentIndentionLevel == 0 && line == "end")
+            // the whole configuration can be indented, so end is not always at the start of the line
+            if (parentSection.IsRoot && line == "end")
             {
                 configState = ConfigState.End;
                 goto end;

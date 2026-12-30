@@ -2317,4 +2317,26 @@ public class Tests
 
             """));
     }
+
+    [Test(Description = "An indented configuration ends at its end command")]
+    public void ParseEnd01()
+    {
+        var configuration = ConfigurationSection.Parse("  hostname x\n  interface Gi0/1\n   shutdown\n  end\nswitch#\n");
+
+        Assert.That(configuration.ToString(), Is.EqualTo("hostname x\ninterface Gi0/1\n shutdown\nend\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "The end command is last, even when the position of a command is explicit")]
+    public void AddEnd02()
+    {
+        var configuration = ConfigurationSection.Parse("hostname x\n");
+
+        configuration.Insert(0, "end");
+        configuration.Insert(2, "vlan 10");
+        configuration["end"].AddAfterSelf("vlan 20");
+        configuration["end"].AddAfterSelf(ConfigurationSection.Parse("vlan 30\nend\n"));
+        Assert.That(configuration.AddFirst("end"), Is.SameAs(configuration["end"]));
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "hostname x", "vlan 10", "vlan 20", "vlan 30", "end" }));
+    }
 }

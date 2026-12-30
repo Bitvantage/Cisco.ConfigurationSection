@@ -238,7 +238,7 @@ namespace Bitvantage.Cisco
                         {
                             currentSection = parent.Add(section.Line!);
                             sectionMapping.Add(section, currentSection);
-                            matchTypes.Add(currentSection, Merged.SectionMatch[section]);
+                            matchTypes[currentSection] = Merged.SectionMatch[section];
                         }
 
                         parent = currentSection;
