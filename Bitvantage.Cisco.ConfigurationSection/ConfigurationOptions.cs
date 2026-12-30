@@ -17,4 +17,10 @@ public class ConfigurationOptions
     ///     The default is to keep them.
     /// </summary>
     public bool RemoveComments { get; init; }
+
+    /// <summary>
+    ///     Creates specialized sections, such as <see cref="RangeSection" />, for the commands that they recognize.
+    ///     The first factory that returns a section is used. The factories are also used for the commands that are added after the configuration is parsed.
+    /// </summary>
+    public IReadOnlyList<SectionFactory> SectionFactories { get; init; } = [];
 }

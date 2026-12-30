@@ -23,7 +23,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     [GeneratedRegex(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
     private static partial Regex BannerRegex { get; }
 
-    private readonly List<ConfigurationSection> _children = new();
+    private List<ConfigurationSection> _children = new();
+
+    /// <summary>
+    ///     The options that the configuration was parsed with. Only the root has them.
+    /// </summary>
+    private ConfigurationOptions? _options;
 
     /// <summary>
     ///     The index of the last child that was looked up by <see cref="IndexOf" />
@@ -176,9 +181,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
     }
 
-    // TODO: should be Text or Value? It can be more than one line after all...
-    // TODO: Should you be able to update this? I mean why not right?
-    public string? Line { get; private init => field = NormalizeLineEndings(value); }
+    /// <summary>
+    ///     The whole command, or null if this is a root. Banners and macros have more than one line.
+    ///     Use <see cref="Replace(string, bool)" /> to change it.
+    /// </summary>
+    public string? Line { get; private set => field = NormalizeLineEndings(value); }
 
     public ConfigurationSection? Parent { get; internal set; }
 
@@ -219,6 +226,16 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         Line = null;
     }
 
+    /// <summary>
+    ///     Creates a specialized section, which is added to a configuration by a <see cref="SectionFactory" />
+    /// </summary>
+    protected ConfigurationSection(string line)
+    {
+        ThrowIfBlank(line);
+
+        Line = line;
+    }
+
     internal ConfigurationSection(ConfigurationSection? parent, string? line)
     {
         Parent = parent;
@@ -226,17 +243,50 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     Creates a section from a command that did not come from the parser
+    ///     Creates a section with the first factory that recognizes the command
     /// </summary>
-    private static ConfigurationSection CreateSection(ConfigurationSection parent, string line)
+    private static ConfigurationSection CreateSection(ConfigurationSection parent, string line, ConfigurationOptions? options)
     {
-        ArgumentNullException.ThrowIfNull(line);
+        ThrowIfBlank(line);
 
-        // blank lines are not commands, and are ignored when a configuration is parsed
-        if (string.IsNullOrWhiteSpace(line))
-            throw new ArgumentException("A command cannot be blank", nameof(line));
+        foreach (var sectionFactory in options?.SectionFactories ?? [])
+        {
+            var section = sectionFactory(parent, line);
+
+            if (section == null)
+                continue;
+
+            if (section.Parent != null || section._children.Count > 0 || section.Line != NormalizeLineEndings(line))
+                throw new InvalidOperationException("A section factory has to return a new section with the same command, without a parent or children");
+
+            section.Parent = parent;
+
+            return section;
+        }
 
         return new ConfigurationSection(parent, line);
+    }
+
+    /// <summary>
+    ///     Blank lines are not commands, and are ignored when a configuration is parsed
+    /// </summary>
+    private static void ThrowIfBlank(string line)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(line);
+    }
+
+    /// <summary>
+    ///     Changes the command of a specialized section and keeps its children
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The section is a root, or the command is an end command, which has to stay last</exception>
+    protected void UpdateLine(string line)
+    {
+        ThrowIfBlank(line);
+
+        if (IsRoot || Line == "end" || line == "end")
+            throw new InvalidOperationException("The command cannot be changed");
+
+        Line = line;
     }
 
     /// <summary>
@@ -607,7 +657,16 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     private ConfigurationSection CloneWithoutChildren(ConfigurationSection? parent)
     {
-        return new ConfigurationSection(parent, Line) { _childIndention = _childIndention };
+        // a copy of a specialized section has the same type
+        var clone = (ConfigurationSection)MemberwiseClone();
+
+        clone.Parent = parent;
+        clone._children = new List<ConfigurationSection>();
+        clone._lastFoundIndex = 0;
+        clone._unevenIndention = null;
+        clone._hasUnevenChildren = false;
+
+        return clone;
     }
 
     public bool Contains(params string[] command)
@@ -696,7 +755,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Insert(int index, string line)
     {
-        return InsertSection(index, CreateSection(this, line));
+        return InsertSection(index, CreateSection(this, line, Root._options));
     }
 
     /// <summary>
@@ -879,7 +938,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(options);
 
-        var root = new ConfigurationSection();
+        var root = new ConfigurationSection { _options = options };
 
         // the root is indented less than any line, so it is never closed
         var openSections = new Stack<OpenSection>();
@@ -953,7 +1012,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                     indention = parentIndention.ToString();
             }
 
-            var section = new ConfigurationSection(parent.Section, command);
+            var section = CreateSection(parent.Section, command, options);
 
             // the first child sets the indention of all of the children
             if (parent.Section._children.Count == 0)
@@ -1087,7 +1146,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var childIndex = GetSiblingIndex();
 
         // create a new node to replace this node
-        var newSection = CreateSection(parent, line);
+        var newSection = CreateSection(parent, line, Root._options);
         newSection._childIndention = _childIndention;
 
         // optionally copy children to the replacement node

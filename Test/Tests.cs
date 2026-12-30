@@ -2605,4 +2605,143 @@ public class Tests
 
         Assert.Throws<InvalidOperationException>(() => newSection.AddWithAncestors(source["router bgp 65000"]));
     }
+
+    private static readonly ConfigurationOptions SpecializedOptions = new() { SectionFactories = [InterfaceSection.TryCreate, PasswordSection.TryCreate, RangeSection.AllowedVlans, RangeSection.CreateFactory("vlan")] };
+
+    [Test(Description = "A list of numbers can be spread over more than one command")]
+    public void RangeSection01()
+    {
+        var configuration = ConfigurationSection.Parse("""
+            vlan 10,20-22
+            vlan 30
+            vlan access-map test 10
+            interface Ethernet1/1
+             switchport trunk allowed vlan 5,10-12
+             switchport trunk allowed vlan add 20,30
+             switchport mode trunk
+            interface Ethernet1/2
+             switchport trunk allowed vlan none
+
+            """, SpecializedOptions);
+
+        var section = (RangeSection)configuration["interface Ethernet1/1"][1];
+        Assert.That(section.Numbers, Is.EqualTo(new[] { 5, 10, 11, 12, 20, 30 }));
+        Assert.That(configuration.OfType<RangeSection>().Select(item => item.Numbers), Is.EqualTo(new[] { new[] { 10, 20, 21, 22 }, new[] { 30 } }));
+        Assert.That(configuration["interface Ethernet1/2"][0], Is.Not.InstanceOf<RangeSection>());
+
+        section.Update(new[] { 7, 3, 1, 2, 7 });
+        Assert.That(configuration["interface Ethernet1/1"].Select(item => item.Command), Is.EqualTo(new[] { "switchport trunk allowed vlan 1-3,7", "switchport mode trunk" }));
+
+        // every other number, so that the list is as long as it can be
+        var numbers = Enumerable.Range(1, 100).Select(item => item * 2).ToList();
+        section.Update(numbers);
+
+        Assert.That(section.Numbers, Is.EqualTo(numbers));
+        Assert.That(configuration["interface Ethernet1/1"].Count, Is.GreaterThan(3));
+        Assert.That(configuration["interface Ethernet1/1"].Skip(1).SkipLast(1), Is.All.Matches<ConfigurationSection>(item => item.Command.StartsWith("switchport trunk allowed vlan add ") && item.Command.Length <= 80));
+
+        var parsedSection = (RangeSection)ConfigurationSection.Parse(configuration.ToString(), SpecializedOptions)["interface Ethernet1/1"][0];
+        Assert.That(parsedSection.Numbers, Is.EqualTo(numbers));
+
+        Assert.Throws<ArgumentException>(() => section.Update(Array.Empty<int>()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => section.Update(new[] { -1 }));
+    }
+
+    [TestCase("vlan 5-1")]
+    [TestCase("vlan 1-999999999")]
+    [TestCase("vlan 99999999999")]
+    [TestCase("vlan 1,,2")]
+    [TestCase("vlan")]
+    public void RangeSection02(string command)
+    {
+        var configuration = ConfigurationSection.Parse(command, SpecializedOptions);
+
+        Assert.That(configuration[command], Is.Not.InstanceOf<RangeSection>());
+    }
+
+    [TestCase("enable secret 9 $9$abc", 9, "$9$abc", "enable secret 0 new")]
+    [TestCase("enable secret level 5 5 $1$abc", 5, "$1$abc", "enable secret level 5 0 new")]
+    [TestCase("enable password test", null, "test", "enable password 0 new")]
+    [TestCase("username admin privilege 15 secret 5 $1$abc", 5, "$1$abc", "username admin privilege 15 secret 0 new")]
+    [TestCase("tacacs-server host 10.0.0.1 key 7 0822455D0A16", 7, "0822455D0A16", "tacacs-server host 10.0.0.1 key 0 new")]
+    [TestCase("username admin password 5 $5$abc  role network-admin", 5, "$5$abc", "username admin password 0 new  role network-admin")]
+    public void PasswordSection01(string command, int? encryptionType, string password, string updatedCommand)
+    {
+        var configuration = ConfigurationSection.Parse(command, SpecializedOptions);
+        var section = (PasswordSection)configuration[0];
+
+        Assert.That(section.EncryptionType, Is.EqualTo(encryptionType));
+        Assert.That(section.Password, Is.EqualTo(password));
+        Assert.Throws<ArgumentException>(() => section.Update("a\nno enable secret"));
+
+        section.Update("new", 0);
+        Assert.That(configuration.ToString(), Is.EqualTo(updatedCommand + Environment.NewLine));
+    }
+
+    [Test(Description = "The number of a key in a key chain is not a password")]
+    public void PasswordSection02()
+    {
+        var configuration = ConfigurationSection.Parse("key chain test\n key 1\n  key-string 7 0822455D0A16\ntacacs server test\n key test\n", SpecializedOptions);
+
+        Assert.That(configuration.Descendants().OfType<PasswordSection>().Select(item => item.Command), Is.EqualTo(new[] { "key-string 7 0822455D0A16", "key test" }));
+    }
+
+    [Test]
+    public void InterfaceSection01()
+    {
+        var configuration = ConfigurationSection.Parse("interface Ethernet1/1\n  switchport\n  shutdown\n", SpecializedOptions);
+        var section = (InterfaceSection)configuration[0];
+
+        Assert.That(section.Name, Is.EqualTo("Ethernet1/1"));
+        Assert.That(section.Description, Is.Null);
+        Assert.That(section.IsShutdown, Is.True);
+
+        section.Description = "test";
+        section.IsShutdown = false;
+        Assert.That(configuration.ToString(), Is.EqualTo("interface Ethernet1/1\n  description test\n  switchport\n  no shutdown\n".Replace("\n", Environment.NewLine)));
+
+        section.Description = "test 2";
+        section.IsShutdown = null;
+        Assert.That(section.Select(item => item.Command), Is.EqualTo(new[] { "description test 2", "switchport" }));
+
+        section.Description = null;
+        Assert.That(section.Select(item => item.Command), Is.EqualTo(new[] { "switchport" }));
+        Assert.Throws<ArgumentException>(() => section.Description = "a\nb");
+    }
+
+    [Test(Description = "Specialized sections are also created when a command is added, and keep their type when they are copied")]
+    public void SectionFactory01()
+    {
+        var configuration = ConfigurationSection.Parse("vlan 10\n", SpecializedOptions);
+
+        Assert.That(configuration.Add("interface Ethernet1/1").Add("switchport trunk allowed vlan 10"), Is.InstanceOf<RangeSection>());
+        Assert.That(configuration["vlan 10"].Replace("vlan 11"), Is.InstanceOf<RangeSection>());
+
+        var copy = new ConfigurationSection();
+        copy.Add(configuration);
+        ((RangeSection)copy["vlan 11"]).Update(new[] { 12 });
+
+        Assert.That(copy.Descendants().Select(item => item.GetType()), Is.EqualTo(new[] { typeof(RangeSection), typeof(InterfaceSection), typeof(RangeSection) }));
+        Assert.That(configuration.Contains("vlan 11"), Is.True);
+        Assert.That(configuration.CloneSelf(configuration).Add("vlan 13"), Is.InstanceOf<RangeSection>());
+    }
+
+    [Test(Description = "A factory has to return a new section with the same command")]
+    public void SectionFactory02()
+    {
+        var other = ConfigurationSection.Parse("a\nb\n");
+        var options = new ConfigurationOptions { SectionFactories = [(_, _) => other["a"]] };
+
+        Assert.Throws<InvalidOperationException>(() => ConfigurationSection.Parse("a\n", options));
+    }
+
+    [TestCase("password encryption aes")]
+    [TestCase("key config-key password-encrypt")]
+    [TestCase("username admin password 7 abc common-criteria-policy test")]
+    [TestCase("username admin privilege 15")]
+    [TestCase("enable password level 5")]
+    public void PasswordSection03(string command)
+    {
+        Assert.That(ConfigurationSection.Parse(command, SpecializedOptions)[0], Is.Not.InstanceOf<PasswordSection>());
+    }
 }
