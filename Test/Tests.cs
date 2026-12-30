@@ -4418,4 +4418,25 @@ public class Tests
 
         Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected}{helperAddresses}".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "The device also removes the members of a peer group")]
+    public void PatchFixupNeighbor03()
+    {
+        var text = "router bgp 65000\n bgp log-neighbor-changes\n neighbor PG peer-group\n neighbor PG remote-as 65100\n neighbor PG description Group\n neighbor 10.0.0.1 peer-group PG\n neighbor 10.0.0.1 description Member\n neighbor 10.0.0.2 remote-as 65002\n neighbor 10.0.0.2 description Other\n neighbor 10.0.0.3 peer-group PG2\n address-family vpnv4\n  neighbor PG send-community extended\n  neighbor 10.0.0.1 activate\n  neighbor 10.0.0.2 activate\n exit-address-family\n";
+
+        Assert.That(PatchWithFixups(text, text.Replace("65100", "65101")).Section.ToString(), Is.EqualTo("""
+            router bgp 65000
+             no neighbor PG remote-as 65100
+            router bgp 65000
+             neighbor PG peer-group
+             neighbor PG remote-as 65101
+             neighbor PG description Group
+             neighbor 10.0.0.1 peer-group PG
+             neighbor 10.0.0.1 description Member
+             address-family vpnv4
+              neighbor PG send-community extended
+              neighbor 10.0.0.1 activate
+
+            """));
+    }
 }

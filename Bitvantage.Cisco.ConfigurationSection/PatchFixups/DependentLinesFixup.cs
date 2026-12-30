@@ -83,7 +83,18 @@ public partial class DependentLinesFixup : PatchFixup
         if (command.PatchLine == null || _commandRegex.Match(command.Command) is not { Success: true } match)
             return;
 
-        var dependentRegex = CreateDependentRegex(match);
+        RestoreLines(command, CreateDependentRegex(match));
+    }
+
+    /// <summary>
+    ///     Adds the commands again that match a regular expression, and are in the same section as a command or in the sections below it
+    /// </summary>
+    /// <param name="command">The command that the other commands depend on</param>
+    /// <param name="dependentRegex">Matches the commands that the device removes</param>
+    protected void RestoreLines(PatchCommand command, Regex dependentRegex)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(dependentRegex);
 
         var remainingSections = new Stack<ConfigurationSection>(command.Section.Parent!.Children().Where(section => section != command.Section).Reverse());
 
