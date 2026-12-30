@@ -20,8 +20,12 @@ internal static partial class TextCommands
 
     // the delimiter of the other commands has to be the end of text character, how it is displayed, or a punctuation character
     // some of them, such as 'banner file flash:banner.txt', are not followed by text when they have a word in its place
-    [GeneratedRegex(@"^(?<name>aaa authentication (banner|fail-message)|menu \S+ (title|prompt)|ip (admission|auth-proxy) auth-proxy-banner( [a-z]+)?|banner( (text|title))?)[ \t]+(?<text>[^\w\s].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"^(?<name>aaa authentication (banner|fail-message)|(busy-message|login-string) \S+|(refuse|vacant)-message|menu \S+ (title|prompt)|ip (admission|auth-proxy) auth-proxy-banner( [a-z]+)?|banner( (text|title))?)[ \t]+(?<text>[^\w\s].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
     private static partial Regex DelimitedCommandRegex { get; }
+
+    // the text of this macro is in braces, and the closing brace is on a line of its own
+    [GeneratedRegex(@"^(?<name>macro auto execute \S+)[ \t]+([^{]*[ \t])?\{$", RegexOptions.ExplicitCapture)]
+    private static partial Regex AutoMacroRegex { get; }
 
     private const string DisplayedEndOfText = "^C";
     private const string EndOfText = "\x03";
@@ -46,7 +50,10 @@ internal static partial class TextCommands
     public static int FindTextEnd(string configuration, string command, int position, bool isTopLevel)
     {
         if (isTopLevel && command.StartsWith("macro name ", StringComparison.Ordinal))
-            return FindMacroEnd(configuration, position);
+            return FindLine(configuration, position, "@");
+
+        if (isTopLevel && IsAutoMacro(command))
+            return FindLine(configuration, position, "}");
 
         var match = MatchText(command, isTopLevel);
 
@@ -59,6 +66,9 @@ internal static partial class TextCommands
     /// <returns>The name, or null if the command does not have any text</returns>
     public static string? GetName(string command, bool isTopLevel)
     {
+        if (isTopLevel && IsAutoMacro(command))
+            return AutoMacroRegex.Match(command).Groups["name"].Value;
+
         return MatchText(command, isTopLevel)?.Groups["name"].Value;
     }
 
@@ -143,10 +153,19 @@ internal static partial class TextCommands
     {
         // most commands do not have text, and this is faster than the regular expressions
         // these are the start of every command that they recognize
-        if (!command.StartsWith("banner", StringComparison.Ordinal)
-            && !command.StartsWith("aaa authentication ", StringComparison.Ordinal)
-            && !command.StartsWith("menu ", StringComparison.Ordinal)
-            && !command.StartsWith("ip a", StringComparison.Ordinal))
+        var canHaveText = command[0] switch
+        {
+            'a' => command.StartsWith("aaa authentication ", StringComparison.Ordinal),
+            'b' => command.StartsWith("banner", StringComparison.Ordinal) || command.StartsWith("busy-message ", StringComparison.Ordinal),
+            'i' => command.StartsWith("ip admission ", StringComparison.Ordinal) || command.StartsWith("ip auth-proxy ", StringComparison.Ordinal),
+            'l' => command.StartsWith("login-string ", StringComparison.Ordinal),
+            'm' => command.StartsWith("menu ", StringComparison.Ordinal),
+            'r' => command.StartsWith("refuse-message ", StringComparison.Ordinal),
+            'v' => command.StartsWith("vacant-message ", StringComparison.Ordinal),
+            _ => false
+        };
+
+        if (!canHaveText)
             return null;
 
         var match = DelimitedCommandRegex.Match(command);
@@ -180,17 +199,23 @@ internal static partial class TextCommands
         return -1;
     }
 
+    private static bool IsAutoMacro(string command)
+    {
+        return command.StartsWith("macro auto execute ", StringComparison.Ordinal) && AutoMacroRegex.IsMatch(command);
+    }
+
     /// <summary>
-    ///     Finds the end of a macro, which is closed by a line with a single @
+    ///     Finds the line that closes a macro
     /// </summary>
-    private static int FindMacroEnd(string configuration, int position)
+    /// <returns>The start of the line after it, or -1 if there is not one</returns>
+    private static int FindLine(string configuration, int position, string command)
     {
         while (position < configuration.Length)
         {
             var line = new ConfigurationLine(configuration, position);
             position = line.NextPosition;
 
-            if (line.Command.SequenceEqual("@"))
+            if (line.Command.SequenceEqual(command))
                 return position;
         }
 

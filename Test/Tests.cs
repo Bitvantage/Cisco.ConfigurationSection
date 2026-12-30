@@ -3925,4 +3925,47 @@ public class Tests
     {
         Assert.That(ConfigurationSection.Parse($"{command}\nvlan 10\n"), Has.Count.EqualTo(2));
     }
+
+    [TestCase("busy-message router1 ^C", "busy-message router1")]
+    [TestCase("login-string router1 ^C", "login-string router1")]
+    public void Text05(string command, string name)
+    {
+        var configuration = ConfigurationSection.Parse($"{command}\nend\nline two\n^C\nvlan 10\n");
+
+        Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { command, "vlan 10" }));
+        Assert.That(ConfigurationSection.Compare(configuration, new ConfigurationSection()).Patch().Section.Last().Command, Is.EqualTo($"no {name}"));
+    }
+
+    [Test(Description = "The messages of a line can also have more than one line")]
+    public void Text06()
+    {
+        var configuration = ConfigurationSection.Parse("line vty 0 4\n refuse-message ^C\nThe line is busy\nend\n^C\n vacant-message ^C\nWelcome\n^C\n login local\nline vty 5 15\n vacant-message\nend\n");
+
+        Assert.That(configuration.Select(section => section.Count), Is.EqualTo(new[] { 3, 1, 0 }));
+        Assert.That(configuration.ToString(), Is.EqualTo("line vty 0 4\n refuse-message ^\nThe line is busy\nend\n^\n vacant-message ^\nWelcome\n^\n login local\nline vty 5 15\n vacant-message\nend\n".Replace("\n", Environment.NewLine)));
+    }
+
+    private const string AutoMacro = "macro auto execute TEST_EVENT  {\n if [[ $LINKUP == YES ]]\n  then conf t\n  interface $INTERFACE\n  exit\n fi\n if [[ $LINKUP == NO ]]\n  then conf t\n  exit\n fi\n end\n}\n";
+
+    [Test(Description = "The function of an automatic macro is a single value")]
+    public void Text07()
+    {
+        var configuration = ConfigurationSection.Parse($"{AutoMacro}macro auto trigger TEST_EVENT\n device test\n");
+
+        Assert.That(configuration, Has.Count.EqualTo(2));
+        Assert.That(configuration[0], Is.Empty);
+        Assert.That(configuration.ToString(), Is.EqualTo($"{AutoMacro}macro auto trigger TEST_EVENT\n device test\n".Replace("\n", Environment.NewLine)));
+
+        var changedConfiguration = ConfigurationSection.Parse(AutoMacro.Replace("  interface $INTERFACE\n", "  interface $INTERFACE\n  shutdown\n"));
+        var patch = ConfigurationSection.Compare(ConfigurationSection.Parse(AutoMacro), changedConfiguration).Patch().Section;
+
+        Assert.That(patch.ToString(), Is.EqualTo($"no macro auto execute TEST_EVENT{Environment.NewLine}{changedConfiguration}"));
+    }
+
+    [TestCase("macro auto execute CISCO_PHONE_EVENT builtin CISCO_PHONE_AUTO_SMARTPORT ACCESS_VLAN=10")]
+    [TestCase("macro auto execute TEST_EVENT {")]
+    public void Text08(string command)
+    {
+        Assert.That(ConfigurationSection.Parse($"{command}\nvlan 10\n"), Has.Count.EqualTo(2));
+    }
 }
