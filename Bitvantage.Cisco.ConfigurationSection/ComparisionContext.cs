@@ -31,7 +31,7 @@ namespace Bitvantage.Cisco
         public ConfigurationSection Section { get; init; }
 
         /// <summary>
-        /// The configurations that each <see cref="ConfigurationSection"/> below the root came from. In a patch, <see cref="SectionMembership.First"/> marks a command that removes something.
+        /// The configurations that each <see cref="ConfigurationSection"/> below the root came from. In a patch, the commands that remove something are marked with <see cref="SectionMembership.First"/>.
         /// </summary>
         public Dictionary<ConfigurationSection, SectionMembership> SectionMatch { get; init; }
 
@@ -53,6 +53,7 @@ namespace Bitvantage.Cisco
                     _ => throw new ArgumentOutOfRangeException()
                 };
 
+                // a banner or macro has more than one line, and each of them needs a marker
                 var indentionLevel = section.Depth - 1;
                 var stringReader = new StringReader(section.Line!);
 
@@ -61,9 +62,7 @@ namespace Bitvantage.Cisco
                     stringBuilder.Append(linePrefix).Append(' ').Append(' ', indentionLevel).AppendLine(line);
             }
 
-
             return stringBuilder.ToString();
         }
     }
-
 }

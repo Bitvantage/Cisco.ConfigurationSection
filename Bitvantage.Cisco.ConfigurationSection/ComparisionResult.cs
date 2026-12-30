@@ -67,7 +67,7 @@ namespace Bitvantage.Cisco
             var sectionsToMove = FindSectionsToMove();
 
             // select sections that are unique to the first ConfigurationSection
-            // reverse the order
+            // reverse the order, so that children are removed before their parent, and commands are removed before the ones that they depend on
             var sections = Merged
                 .Section
                 .Descendants()
@@ -108,7 +108,6 @@ namespace Bitvantage.Cisco
                     }
                     else
                         parent = historicParent;
-
                 }
 
                 var sectionToRemove = parent.Add(removalCommand);
@@ -116,6 +115,7 @@ namespace Bitvantage.Cisco
             }
 
             // add sections that are unique to the second ConfigurationSection
+            // the commands that remove something have to come first, so start again with new parents
             sectionHistory.Clear();
             sections = Merged
                 .Section
@@ -137,12 +137,10 @@ namespace Bitvantage.Cisco
                     }
                     else
                         parent = historicParent;
-
                 }
-            } 
-            
-            return new ComparisionContext(result, matchTypes);
+            }
 
+            return new ComparisionContext(result, matchTypes);
         }
 
         /// <summary>
@@ -208,10 +206,11 @@ namespace Bitvantage.Cisco
             return isReplaced ? null : positiveCommand;
         }
 
+        /// <summary>
+        /// Creates a configuration from the sections with one of the memberships, and the ancestors that are needed to give them context
+        /// </summary>
         private ComparisionContext GenerateDeltaSection(params SectionMembership[] mask)
         {
-            // walk the merged ConfigurationSection
-
             var mergedSection = new ConfigurationSection();
             var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
 
@@ -244,7 +243,5 @@ namespace Bitvantage.Cisco
 
             return new ComparisionContext(mergedSection, matchTypes);
         }
-
     }
-
 }

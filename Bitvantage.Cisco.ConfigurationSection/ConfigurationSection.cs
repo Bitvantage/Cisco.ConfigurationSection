@@ -25,9 +25,11 @@ namespace Bitvantage.Cisco;
 [DebuggerDisplay("{DebugHelper,nq}")]
 public partial class ConfigurationSection : IList<ConfigurationSection>
 {
+    // the line that a device prints before the configuration, for the running and startup configuration
     [GeneratedRegex(@"^(Current configuration( with default configurations exposed)? : \d+ bytes|Using \d+ out of \d+ bytes)", RegexOptions.ExplicitCapture)]
     private static partial Regex HeaderRegex { get; }
 
+    // the text is everything after the type of the banner, starting with the delimiter
     [GeneratedRegex(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
     private static partial Regex BannerRegex { get; }
 
@@ -42,7 +44,6 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     ///     The index of the last child that was looked up by <see cref="IndexOf" />
     /// </summary>
     private int _lastFoundIndex;
-
 
     /// <summary>
     ///     The whitespace between the start of this section and the start of its children
@@ -483,6 +484,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return index;
     }
 
+    /// <summary>
+    ///     Determines if the end command of the configuration is present. Only a root can have one, any other end command belongs to something else.
+    /// </summary>
     private bool HasEnd()
     {
         return IsRoot && _children.Count > 0 && _children.Last().Line == "end";
@@ -511,6 +515,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         _hasUnevenChildren = false;
     }
 
+    /// <summary>
+    ///     Adds copies that were already made to the children of this section
+    /// </summary>
+    /// <param name="index">The index of the first copy</param>
+    /// <param name="sectionClones">The copies to add. End commands are removed from the list, since they are not added at the index</param>
     private void InsertClones(int index, List<ConfigurationSection> sectionClones)
     {
         if (index == _children.Count)
@@ -688,6 +697,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     public IEnumerable<ConfigurationSection> Ancestors()
     {
+        // the closest ancestor is found first, but it is returned last
         var stack = new Stack<ConfigurationSection>();
 
         for (var section = Parent; section is { IsRoot: false }; section = section.Parent)
@@ -839,6 +849,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     public IEnumerable<ConfigurationSection> Descendants()
     {
+        // the stack returns the last section first, so children are added in reverse to keep the order of the configuration
         var stack = new Stack<ConfigurationSection>();
 
         for (var childIndex = _children.Count - 1; childIndex >= 0; childIndex--)
@@ -878,6 +889,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return matches.ToArray();
     }
 
+    /// <summary>
+    ///     Finds the sections that match the rest of a path
+    /// </summary>
+    /// <param name="commands">The command for each level of the path</param>
+    /// <param name="startIndex">The level that the sections are compared with</param>
+    /// <param name="sections">The sections to compare</param>
+    /// <param name="matches">The sections that match the last command are added to this list</param>
     private void FindChildren(string[] commands, int startIndex, List<ConfigurationSection> sections, List<ConfigurationSection> matches)
     {
         foreach (var section in sections)
@@ -1462,14 +1480,15 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
         List<SectionMatchGroup> matches = new();
 
+        // the matches of the levels above the current section
         var matchHistory = new Stack<SectionMatch>();
 
-        // add children to the search stack
+        // the stack returns the last section first, so sections are added in reverse to search them in the order of the configuration
         var searchStack = new Stack<(ConfigurationSection Section, int Depth)>(sections.Select(section => (item: section, 0)).Reverse());
 
         while (searchStack.TryPop(out var current))
         {
-            // remove dead history frames
+            // remove the matches that belong to a section that was searched before this one
             while (matchHistory.Count > current.Depth)
                 matchHistory.Pop();
 
@@ -1688,7 +1707,8 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
         var parents = new Queue<(ConfigurationSection Source, ConfigurationSection Destination)>();
 
-        // copy the first configuration section
+        // copy the first configuration section, which marks everything as unique to it
+        // a section is marked again when it is also found in the second one
         parents.Enqueue((first, mergedSection));
 
         while (parents.TryDequeue(out var parent))
@@ -1792,6 +1812,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 yield return node;
         }
     }
+
     /// <summary>
     ///     Finds the child of the destination that matches each of the source sections
     /// </summary>
@@ -1857,6 +1878,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     private static bool[] FindLongestIncreasingSubsequence(List<int> values)
     {
         // the index of the smallest value that ends a subsequence of each length
+        // a smaller value is always better, since more of the values after it are larger
         var lastIndexes = new List<int>();
         var previousIndexes = new int[values.Count];
 

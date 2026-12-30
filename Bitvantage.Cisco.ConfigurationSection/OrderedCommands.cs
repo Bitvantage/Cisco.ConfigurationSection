@@ -15,7 +15,9 @@ namespace Bitvantage.Cisco
     /// </summary>
     internal static partial class OrderedCommands
     {
+        // a device uses the first entry or class that matches a packet
         private static readonly string[] OrderedParentPrefixes = { "ip access-list ", "ipv6 access-list ", "mac access-list ", "arp access-list ", "policy-map " };
+
         [GeneratedRegex(@"^access-list \d+$")]
         private static partial Regex NumberedAccessListRegex { get; }
 
