@@ -2229,4 +2229,13 @@ public class Tests
         // the order of everything else does not matter, including entries that are ordered by a sequence number
         Assert.That(ConfigurationSection.Compare(ConfigurationSection.Parse(first), ConfigurationSection.Parse(second)).Differences().Section, Is.Empty);
     }
+
+    [Test(Description = "Parents that did not change are not marked as changed")]
+    public void ComparePatch03()
+    {
+        var first = ConfigurationSection.Parse("interface Gi0/1\n speed 10\n");
+        var second = ConfigurationSection.Parse("interface Gi0/1\n speed 100\nvlan 10\n name test\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().ToString(), Is.EqualTo("  interface Gi0/1\n<  no speed 10\n  interface Gi0/1\n>  speed 100\n> vlan 10\n>  name test\n".Replace("\n", Environment.NewLine)));
+    }
 }

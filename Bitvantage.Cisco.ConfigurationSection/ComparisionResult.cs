@@ -92,10 +92,8 @@ namespace Bitvantage.Cisco
                         parent = parent.Add(ancestor.Line!);
                         sectionHistory.Add(ancestor, parent);
 
-                        if (matchTypes.TryGetValue(parent, out var value))
-                            matchTypes[parent] = SectionMembership.First | value;
-                        else
-                            matchTypes[parent] = SectionMembership.First;
+                        // the parent can be in both, even if the command that is removed is not
+                        matchTypes[parent] = Merged.SectionMatch[ancestor];
                     }
                     else
                         parent = historicParent;
@@ -108,7 +106,7 @@ namespace Bitvantage.Cisco
                 else
                     sectionToRemove = parent.Add($"no {section.Command}");
 
-                matchTypes.Add(sectionToRemove,SectionMembership.First);
+                matchTypes[sectionToRemove] = SectionMembership.First;
             }
 
             // add sections that are unique to the second ConfigurationSection
@@ -129,10 +127,7 @@ namespace Bitvantage.Cisco
                         parent = parent.Add(ancestor.Line!);
                         sectionHistory.Add(ancestor, parent);
 
-                        if (matchTypes.TryGetValue(parent, out var value))
-                            matchTypes[parent] = SectionMembership.Second | value;
-                        else
-                            matchTypes[parent] = SectionMembership.Second;
+                        matchTypes[parent] = Merged.SectionMatch[ancestor];
                     }
                     else
                         parent = historicParent;
