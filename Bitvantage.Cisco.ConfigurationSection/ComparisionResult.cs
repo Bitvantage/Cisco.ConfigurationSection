@@ -226,7 +226,7 @@ namespace Bitvantage.Cisco
                 return $"no {textCommandName}";
 
             // these mark the end of the configuration, a certificate, or a section such as an address family, and cannot be negated
-            if (command is "end" or "quit" || command.StartsWith("exit", StringComparison.Ordinal))
+            if (command is "end" or "quit" or "exit" || command.StartsWith("exit-", StringComparison.Ordinal))
                 return null;
 
             if (!command.StartsWith("no ", StringComparison.Ordinal))

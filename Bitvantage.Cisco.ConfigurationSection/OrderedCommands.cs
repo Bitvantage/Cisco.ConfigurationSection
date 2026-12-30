@@ -15,8 +15,10 @@ namespace Bitvantage.Cisco
     /// </summary>
     internal static partial class OrderedCommands
     {
-        // a device uses the first entry or class that matches a packet
-        private static readonly string[] OrderedParentPrefixes = { "ip access-list ", "ipv6 access-list ", "mac access-list ", "arp access-list ", "policy-map " };
+        // a device uses the first entry that matches a packet
+        private static readonly string[] OrderedParentPrefixes = { "ip access-list ", "ipv6 access-list ", "mac access-list ", "arp access-list " };
+
+        private const string PolicyMapPrefix = "policy-map ";
 
         [GeneratedRegex(@"^access-list \d+$")]
         private static partial Regex NumberedAccessListRegex { get; }
@@ -63,6 +65,12 @@ namespace Bitvantage.Cisco
                 return null;
 
             var parentCommand = parent.Command;
+
+            // a device also uses the first class that matches, but the other commands of a policy map are not ordered
+            // the default class is always last, no matter where it was added
+            if (parentCommand.StartsWith(PolicyMapPrefix, StringComparison.Ordinal))
+                return command.StartsWith("class ", StringComparison.Ordinal) && !command.EndsWith(" class-default", StringComparison.Ordinal) ? parentCommand : null;
+
             foreach (var prefix in OrderedParentPrefixes)
                 if (parentCommand.StartsWith(prefix, StringComparison.Ordinal))
                     return parentCommand;

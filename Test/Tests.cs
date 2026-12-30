@@ -3555,4 +3555,19 @@ public class Tests
         Assert.That(comparison.Differences().Section, Is.Empty);
         Assert.That(comparison.Patch().Section, Is.Empty);
     }
+
+    [Test(Description = "Only the classes of a policy map are ordered, and the default class is always last")]
+    public void ComparePatchPolicyMap01()
+    {
+        var first = ConfigurationSection.Parse("policy-map TEST\n class A\n  priority\n class class-default\n  fair-queue\n");
+        var second = ConfigurationSection.Parse("policy-map TEST\n description test\n class A\n  priority\n class B\n  drop\n class class-default\n  fair-queue\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().ToString(), Is.EqualTo("""
+              policy-map TEST
+            >  class B
+            >   drop
+            >  description test
+
+            """));
+    }
 }
