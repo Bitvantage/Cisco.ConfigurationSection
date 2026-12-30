@@ -2339,4 +2339,13 @@ public class Tests
 
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "hostname x", "vlan 10", "vlan 20", "vlan 30", "end" }));
     }
+
+    [Test(Description = "Banners are found when the whole configuration is indented, but not when they belong to another command")]
+    public void Banner12()
+    {
+        var configuration = ConfigurationSection.Parse("  hostname x\n  banner motd ^\n  end\n  ^\n  group-policy TEST\n   banner motd ^\n   end\n   ^\n  end\n");
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "hostname x", "banner motd ^", "group-policy TEST", "end" }));
+        Assert.That(configuration["group-policy TEST"].Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd ^", "end", "^" }));
+    }
 }

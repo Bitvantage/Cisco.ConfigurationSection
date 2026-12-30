@@ -814,14 +814,15 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
             configState = ConfigState.Config;
 
-            if (currentIndentionLevel == 0)
+            var isBanner = line.StartsWith("banner ", StringComparison.Ordinal);
+            var isMacro = line.StartsWith("macro name ", StringComparison.Ordinal);
+
+            // only top level commands can be followed by text, the whole configuration can be indented so they are not always at the start of the line
+            if ((isBanner || isMacro) && openSections.All(openSection => openSection.Section.IsRoot || openSection.IndentionLevel >= currentIndentionLevel))
             {
-                if (line.StartsWith("banner ", StringComparison.Ordinal))
-                    lastTextLineNumber = FindLastBannerLine(lineMatches, lineNumber - 1);
-                else if (line.StartsWith("macro name ", StringComparison.Ordinal))
-                    lastTextLineNumber = FindLastMacroLine(lineMatches, lineNumber - 1);
-                else
-                    lastTextLineNumber = -1;
+                lastTextLineNumber = isBanner
+                    ? FindLastBannerLine(lineMatches, lineNumber - 1)
+                    : FindLastMacroLine(lineMatches, lineNumber - 1);
 
                 // text without a delimiter, or that is never closed, is treated like any other command
                 if (lastTextLineNumber >= 0)
