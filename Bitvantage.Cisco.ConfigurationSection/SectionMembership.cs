@@ -7,10 +7,20 @@
 
 namespace Bitvantage.Cisco
 {
+    /// <summary>
+    /// The configurations that a <see cref="ConfigurationSection"/> is in. A section that is in both has both flags.
+    /// </summary>
     [Flags]
     public enum SectionMembership
     {
+        /// <summary>
+        /// The section is in the first configuration
+        /// </summary>
         First = 1,
+
+        /// <summary>
+        /// The section is in the second configuration
+        /// </summary>
         Second = 2,
     }
 }

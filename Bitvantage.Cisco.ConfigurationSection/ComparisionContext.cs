@@ -9,18 +9,35 @@ using System.Text;
 
 namespace Bitvantage.Cisco
 {
+    /// <summary>
+    /// A configuration where every <see cref="ConfigurationSection"/> is marked with the configurations that it came from
+    /// </summary>
     public record ComparisionContext
     {
-        public ComparisionContext(ConfigurationSection Section, Dictionary<ConfigurationSection, SectionMembership> SectionMatch)
+        /// <summary>
+        /// Creates a configuration from sections that are already marked
+        /// </summary>
+        /// <param name="section">The root of the configuration</param>
+        /// <param name="sectionMatch">The configurations that each section below the root came from</param>
+        public ComparisionContext(ConfigurationSection section, Dictionary<ConfigurationSection, SectionMembership> sectionMatch)
         {
-            this.Section = Section;
-            this.SectionMatch = SectionMatch;
+            Section = section;
+            SectionMatch = sectionMatch;
         }
 
+        /// <summary>
+        /// The root of the configuration
+        /// </summary>
         public ConfigurationSection Section { get; init; }
+
+        /// <summary>
+        /// The configurations that each <see cref="ConfigurationSection"/> below the root came from. In a patch, <see cref="SectionMembership.First"/> marks a command that removes something.
+        /// </summary>
         public Dictionary<ConfigurationSection, SectionMembership> SectionMatch { get; init; }
 
-
+        /// <summary>
+        /// Writes the configuration with a marker before each line, which is &lt; for the first configuration, &gt; for the second configuration, and a space for both
+        /// </summary>
         public override string ToString()
         {
             var stringBuilder = new StringBuilder();

@@ -7,6 +7,9 @@
 
 namespace Bitvantage.Cisco
 {
+    /// <summary>
+    /// The result of comparing two configurations with <see cref="ConfigurationSection.Compare"/>
+    /// </summary>
     public class ComparisionResult
     {
         internal ComparisionResult(ComparisionContext merged)

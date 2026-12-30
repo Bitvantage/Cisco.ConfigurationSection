@@ -14,6 +14,14 @@ using System.Text.RegularExpressions;
 
 namespace Bitvantage.Cisco;
 
+/// <summary>
+///     A command in a configuration, and the commands that belong to it.
+///     The root holds the top level commands, and does not have a command of its own.
+/// </summary>
+/// <remarks>
+///     It is a list of its children. Sections are always copied when they are added, so a section only ever belongs to one parent.
+///     Use <see cref="Parse(string)" /> to read a configuration, and <see cref="ToString" /> to write it.
+/// </remarks>
 [DebuggerDisplay("{DebugHelper,nq}")]
 public partial class ConfigurationSection : IList<ConfigurationSection>
 {
@@ -85,6 +93,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     public int AdditionalIndention => Indention.Length - 1;
 
+    /// <summary>
+    ///     The top level command that this section belongs to, which can be this section. A root returns itself.
+    /// </summary>
     public ConfigurationSection BaseCommand
     {
         get
@@ -96,6 +107,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
     }
 
+    /// <summary>
+    ///     The first line of the command, or an empty string if this is a root. Only banners and macros have more than one line, which are all in <see cref="Line" />.
+    /// </summary>
     public string Command
     {
         get
@@ -125,6 +139,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
     }
 
+    /// <summary>
+    ///     The number of commands from the root down to this section. A top level command has a depth of 1, and a root has a depth of 0.
+    /// </summary>
     public int Depth
     {
         get
@@ -154,20 +171,18 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     public bool IsRoot => Line == null;
 
     /// <summary>
-    ///     Returns the first matching child node
+    ///     Gets the first child with a command
     /// </summary>
-    /// <param name="command"></param>
-    /// <returns></returns>
-    /// <exception cref="KeyNotFoundException"></exception>
+    /// <param name="command">The first line of the command</param>
+    /// <exception cref="KeyNotFoundException">There is no child with the command. Use <see cref="TryGet" /> if it might not exist</exception>
     public ConfigurationSection this[string command] => this[command, StringComparison.Ordinal];
 
     /// <summary>
-    ///     Returns the first matching child node
+    ///     Gets the first child with a command
     /// </summary>
-    /// <param name="command"></param>
-    /// <param name="comparisonType"></param>
-    /// <returns></returns>
-    /// <exception cref="KeyNotFoundException"></exception>
+    /// <param name="command">The first line of the command</param>
+    /// <param name="comparisonType">How the commands are compared</param>
+    /// <exception cref="KeyNotFoundException">There is no child with the command</exception>
     public ConfigurationSection this[string command, StringComparison comparisonType]
     {
         get
@@ -187,8 +202,14 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     public string? Line { get; private set => field = NormalizeLineEndings(value); }
 
+    /// <summary>
+    ///     The section that this section belongs to, or null if this is a root or was removed from its parent
+    /// </summary>
     public ConfigurationSection? Parent { get; internal set; }
 
+    /// <summary>
+    ///     The commands from the top level down to this section, such as \interface Ethernet1/1\shutdown
+    /// </summary>
     public string Path
     {
         get
@@ -208,6 +229,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
 
+    /// <summary>
+    ///     The section that holds the top level commands. If this section was removed from its configuration, the topmost section that was removed with it.
+    /// </summary>
     public ConfigurationSection Root
     {
         get
@@ -220,6 +244,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
     }
 
+    /// <summary>
+    ///     Creates an empty configuration
+    /// </summary>
     public ConfigurationSection()
     {
         Parent = null;
@@ -305,6 +332,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         Add(item);
     }
 
+    /// <summary>
+    ///     Removes all of the children
+    /// </summary>
     public void Clear()
     {
         foreach (var child in _children)
@@ -313,18 +343,33 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         _children.Clear();
     }
 
+    /// <summary>
+    ///     Determines if a section is one of the children of this section. It does not search the children of the children.
+    /// </summary>
+    /// <param name="item">The section to find</param>
     public bool Contains(ConfigurationSection item)
     {
         return _children.Contains(item);
     }
 
+    /// <summary>
+    ///     Copies the references of the children to an array. The sections themselves are not copied.
+    /// </summary>
+    /// <param name="array">The destination</param>
+    /// <param name="arrayIndex">The index in the array where the first child is placed</param>
     public void CopyTo(ConfigurationSection[] array, int arrayIndex)
     {
         _children.CopyTo(array, arrayIndex);
     }
 
+    /// <summary>
+    ///     The number of children. It does not include the children of the children.
+    /// </summary>
     public int Count => _children.Count;
 
+    /// <summary>
+    ///     Always false
+    /// </summary>
     public bool IsReadOnly => ((ICollection<ConfigurationSection>)_children).IsReadOnly;
 
     bool ICollection<ConfigurationSection>.Remove(ConfigurationSection item)
@@ -337,11 +382,19 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return ((IEnumerable)_children).GetEnumerator();
     }
 
+    /// <summary>
+    ///     Enumerates the children
+    /// </summary>
     public IEnumerator<ConfigurationSection> GetEnumerator()
     {
         return _children.GetEnumerator();
     }
 
+    /// <summary>
+    ///     Gets the index of a child
+    /// </summary>
+    /// <param name="item">The section to find</param>
+    /// <returns>The index, or -1 if the section is not one of the children</returns>
     public int IndexOf(ConfigurationSection item)
     {
         // sections are usually looked up in order, so start next to where the last one was found
@@ -365,12 +418,17 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <summary>
     ///     Gets a child, or replaces it with a copy of another section
     /// </summary>
+    /// <param name="index">The index of the child</param>
     public ConfigurationSection this[int index]
     {
         get => _children[index];
         set => _children[index].Replace(value);
     }
 
+    /// <summary>
+    ///     Removes a child
+    /// </summary>
+    /// <param name="index">The index of the child</param>
     public void RemoveAt(int index)
     {
         var section = _children[index];
@@ -379,17 +437,33 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         section.Parent = null;
     }
 
-    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    /// <summary>
+    ///     Adds a copy of a section and its children to the end of this section. A root keeps its end command last.
+    /// </summary>
+    /// <param name="section">The section to copy. If it is a root, all of its children are added</param>
+    /// <returns>The new copy of the section. If the section is a root, the section that its children were added to</returns>
     public ConfigurationSection Add(ConfigurationSection section)
     {
         return Insert(GetAppendIndex(), section);
     }
 
+    /// <summary>
+    ///     Adds a command to the end of this section. A root keeps its end command last.
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
+    /// <exception cref="ArgumentException">The command is blank</exception>
     public ConfigurationSection Add(string line)
     {
         return Insert(GetAppendIndex(), line);
     }
 
+    /// <summary>
+    ///     Adds a command to the end of this section, and changes the indention of all of the children. A root keeps its end command last.
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of the parent, which applies to all of its children</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
     public ConfigurationSection Add(string line, int additionalIndention)
     {
         return Insert(GetAppendIndex(), line, additionalIndention);
@@ -456,6 +530,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         _children.InsertRange(index, sectionClones);
     }
 
+    /// <summary>
+    ///     Adds a command after this section, to the same parent
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
+    /// <exception cref="IndexOutOfRangeException">This section does not have a parent</exception>
     public ConfigurationSection AddAfterSelf(string line)
     {
         if (Parent == null)
@@ -464,6 +544,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent.Insert(GetSiblingIndex() + 1, line);
     }
 
+    /// <summary>
+    ///     Adds a command after this section, to the same parent, and changes the indention of all of its children
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of the parent, which applies to all of its children</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
+    /// <exception cref="IndexOutOfRangeException">This section does not have a parent</exception>
     public ConfigurationSection AddAfterSelf(string line, int additionalIndention)
     {
         if (Parent == null)
@@ -472,7 +559,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent.Insert(GetSiblingIndex() + 1, line, additionalIndention);
     }
 
-    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    /// <summary>
+    ///     Adds a copy of a section and its children after this section, to the same parent
+    /// </summary>
+    /// <param name="section">The section to copy. If it is a root, all of its children are added</param>
+    /// <returns>The new copy of the section. If the section is a root, the section that its children were added to</returns>
+    /// <exception cref="IndexOutOfRangeException">This section does not have a parent</exception>
     public ConfigurationSection AddAfterSelf(ConfigurationSection section)
     {
         if (Parent == null)
@@ -481,6 +573,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent.Insert(GetSiblingIndex() + 1, section);
     }
 
+    /// <summary>
+    ///     Adds a command before this section, to the same parent
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
+    /// <exception cref="IndexOutOfRangeException">This section does not have a parent</exception>
     public ConfigurationSection AddBeforeSelf(string line)
     {
         if (Parent == null)
@@ -489,6 +587,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent.Insert(GetSiblingIndex(), line);
     }
 
+    /// <summary>
+    ///     Adds a command before this section, to the same parent, and changes the indention of all of its children
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of the parent, which applies to all of its children</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
+    /// <exception cref="IndexOutOfRangeException">This section does not have a parent</exception>
     public ConfigurationSection AddBeforeSelf(string line, int additionalIndention)
     {
         if (Parent == null)
@@ -497,7 +602,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent.Insert(GetSiblingIndex(), line, additionalIndention);
     }
 
-    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    /// <summary>
+    ///     Adds a copy of a section and its children before this section, to the same parent
+    /// </summary>
+    /// <param name="section">The section to copy. If it is a root, all of its children are added</param>
+    /// <returns>The new copy of the section. If the section is a root, the section that its children were added to</returns>
+    /// <exception cref="IndexOutOfRangeException">This section does not have a parent</exception>
     public ConfigurationSection AddBeforeSelf(ConfigurationSection section)
     {
         if (Parent == null)
@@ -506,22 +616,41 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent.Insert(GetSiblingIndex(), section);
     }
 
+    /// <summary>
+    ///     Adds a command to the start of this section, and changes the indention of all of the children
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of the parent, which applies to all of its children</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
     public ConfigurationSection AddFirst(string line, int additionalIndention)
     {
         return Insert(0, line, additionalIndention);
     }
 
+    /// <summary>
+    ///     Adds a command to the start of this section
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
     public ConfigurationSection AddFirst(string line)
     {
         return Insert(0, line);
     }
 
-    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    /// <summary>
+    ///     Adds a copy of a section and its children to the start of this section
+    /// </summary>
+    /// <param name="section">The section to copy. If it is a root, all of its children are added</param>
+    /// <returns>The new copy of the section. If the section is a root, the section that its children were added to</returns>
     public ConfigurationSection AddFirst(ConfigurationSection section)
     {
         return Insert(0, section);
     }
 
+    /// <summary>
+    ///     Adds copies of sections and their children to the end of this section. A root keeps its end command last.
+    /// </summary>
+    /// <param name="sections">The sections to copy. The children of a root are added in its place</param>
     public void AddRange(IEnumerable<ConfigurationSection> sections)
     {
         // clone everything first, the sections can be the children of this section
@@ -554,6 +683,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return parent.Add(section);
     }
 
+    /// <summary>
+    ///     The sections that this section belongs to, starting with the top level command. It does not include the root.
+    /// </summary>
     public IEnumerable<ConfigurationSection> Ancestors()
     {
         var stack = new Stack<ConfigurationSection>();
@@ -565,6 +697,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             yield return section;
     }
 
+    /// <summary>
+    ///     The sections that this section belongs to, starting with the top level command, followed by this section. It is empty for a root.
+    /// </summary>
     public IEnumerable<ConfigurationSection> AncestorsAndSelf()
     {
         if (IsRoot)
@@ -573,6 +708,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Ancestors().Concat(new[] { this });
     }
 
+    /// <summary>
+    ///     Converts the children to JSON. A command without children is a string, and a command with children is an object with a single property that holds an array.
+    /// </summary>
     public JsonArray AsJson()
     {
         var rootArray = new JsonArray();
@@ -601,16 +739,26 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return rootArray;
     }
 
+    /// <summary>
+    ///     The children of this section. It does not include the children of the children.
+    /// </summary>
     public IEnumerable<ConfigurationSection> Children()
     {
         return _children.AsEnumerable();
     }
 
+    /// <summary>
+    ///     This section, followed by its children
+    /// </summary>
     public IEnumerable<ConfigurationSection> ChildrenAndSelf()
     {
         return new[] { this }.Concat(_children);
     }
 
+    /// <summary>
+    ///     Copies this section and everything below it. A root is copied as a list of its children.
+    /// </summary>
+    /// <param name="newParent">The parent of the copies. The copies are not added to its children</param>
     public List<ConfigurationSection> Clone(ConfigurationSection newParent)
     {
         if (IsRoot)
@@ -619,11 +767,19 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return new List<ConfigurationSection>(new[] { CloneSelf(newParent) });
     }
 
+    /// <summary>
+    ///     Copies the children of this section and everything below them
+    /// </summary>
+    /// <param name="parent">The parent of the copies. The copies are not added to its children</param>
     public List<ConfigurationSection> CloneChildren(ConfigurationSection parent)
     {
         return _children.ConvertAll(child => child.CloneSelf(parent));
     }
 
+    /// <summary>
+    ///     Copies this section and everything below it
+    /// </summary>
+    /// <param name="parent">The parent of the copy, which is ignored if this section is a root. The copy is not added to its children</param>
     public ConfigurationSection CloneSelf(ConfigurationSection parent)
     {
         // a copy of the root of a configuration is also a root, so it does not have a parent
@@ -669,11 +825,18 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return clone;
     }
 
-    public bool Contains(params string[] command)
+    /// <summary>
+    ///     Determines if there is a section with a path. The first one is matched with the children of this section, the next one with their children, and so on.
+    /// </summary>
+    /// <param name="commands">The exact command for each level of the path</param>
+    public bool Contains(params string[] commands)
     {
-        return Find(command).Any();
+        return Find(commands).Any();
     }
 
+    /// <summary>
+    ///     Everything below this section, in the order that it is written in the configuration
+    /// </summary>
     public IEnumerable<ConfigurationSection> Descendants()
     {
         var stack = new Stack<ConfigurationSection>();
@@ -690,45 +853,57 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
     }
 
+    /// <summary>
+    ///     This section and everything below it, in the order that it is written in the configuration
+    /// </summary>
     public IEnumerable<ConfigurationSection> DescendantsAndSelf()
     {
         return new[] { this }.Concat(Descendants());
     }
 
     /// <summary>
-    ///     Matches a sequence of strings
+    ///     Finds the sections with a path. The first one is matched with the children of this section, the next one with their children, and so on.
     /// </summary>
-    /// <param name="patterns"></param>
-    /// <returns></returns>
-    public ConfigurationSection[] Find(params string[] patterns)
+    /// <param name="commands">The exact command for each level of the path</param>
+    /// <returns>The sections that match the last command</returns>
+    public ConfigurationSection[] Find(params string[] commands)
     {
-        if (patterns.Length == 0)
+        if (commands.Length == 0)
             return Array.Empty<ConfigurationSection>();
 
         var matches = new List<ConfigurationSection>();
 
-        FindChildren(patterns, 0, _children, matches);
+        FindChildren(commands, 0, _children, matches);
 
         return matches.ToArray();
     }
 
-    private void FindChildren(string[] patterns, int startIndex, List<ConfigurationSection> sections, List<ConfigurationSection> matches)
+    private void FindChildren(string[] commands, int startIndex, List<ConfigurationSection> sections, List<ConfigurationSection> matches)
     {
         foreach (var section in sections)
-            if (patterns[startIndex] == section.Command)
+            if (commands[startIndex] == section.Command)
             {
-                if (startIndex == patterns.Length - 1)
+                if (startIndex == commands.Length - 1)
                     matches.Add(section);
                 else
-                    FindChildren(patterns, startIndex + 1, section._children, matches);
+                    FindChildren(commands, startIndex + 1, section._children, matches);
             }
     }
 
+    /// <summary>
+    ///     Gets the first child with a command, or adds the command if there is not one
+    /// </summary>
+    /// <param name="line">The whole command, including every line of a banner or macro</param>
     public ConfigurationSection GetOrAdd(string line)
     {
         return FindByLine(line) ?? Add(line);
     }
 
+    /// <summary>
+    ///     Gets the first child with a command, or adds the command if there is not one
+    /// </summary>
+    /// <param name="line">The whole command, including every line of a banner or macro</param>
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of this section. It is only changed if the command is added</param>
     public ConfigurationSection GetOrAdd(string line, int additionalIndention)
     {
         return FindByLine(line) ?? Add(line, additionalIndention);
@@ -741,7 +916,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return _children.Find(item => item.Line == normalizedLine);
     }
 
-    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of this section, which applies to all of its children</param>
+    /// <summary>
+    ///     Adds a command at an index, and changes the indention of all of the children
+    /// </summary>
+    /// <param name="index">The index of the new section</param>
+    /// <param name="line">The command to add</param>
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of the parent, which applies to all of its children</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
     public ConfigurationSection Insert(int index, string line, int additionalIndention)
     {
         // check this first, so that nothing is added when it is not valid
@@ -753,6 +934,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return newSection;
     }
 
+    /// <summary>
+    ///     Adds a command at an index
+    /// </summary>
+    /// <param name="index">The index of the new section</param>
+    /// <param name="line">The command to add</param>
+    /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
     public ConfigurationSection Insert(int index, string line)
     {
         return InsertSection(index, CreateSection(this, line, Root._options));
@@ -782,7 +969,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return newSection;
     }
 
-    /// <returns>The new copy of the section. If the section is a root its children are added instead, and the section that they were added to is returned</returns>
+    /// <summary>
+    ///     Adds a copy of a section and its children at an index
+    /// </summary>
+    /// <param name="index">The index of the new section</param>
+    /// <param name="section">The section to copy. If it is a root, all of its children are added</param>
+    /// <returns>The new copy of the section. If the section is a root, the section that its children were added to</returns>
     public ConfigurationSection Insert(int index, ConfigurationSection section)
     {
         var sectionClones = section.Clone(this);
@@ -796,10 +988,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     Matches a sequence of regular expressions
+    ///     Finds the sections with a path that matches regular expressions, and keeps the match of each level. The first one is matched with the children of this section, the next one with their children, and so on.
     /// </summary>
-    /// <param name="patterns"></param>
-    /// <returns></returns>
+    /// <param name="patterns">A regular expression for each level of the path</param>
+    /// <returns>The matches of every level, for each section that matches the last pattern</returns>
     public SectionMatchGroup[] Match([StringSyntax(StringSyntaxAttribute.Regex)] params string[] patterns)
     {
         var regex = patterns
@@ -813,16 +1005,20 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     Matches a sequence of regular expressions
+    ///     Finds the sections with a path that matches regular expressions, and keeps the match of each level. The first one is matched with the children of this section, the next one with their children, and so on.
     /// </summary>
-    /// <param name="patterns"></param>
-    /// <returns></returns>
+    /// <param name="patterns">A regular expression for each level of the path</param>
+    /// <returns>The matches of every level, for each section that matches the last pattern</returns>
     public SectionMatchGroup[] Match(params Regex[] patterns)
     {
         var matches = SearchChildren(patterns, _children);
         return matches;
     }
 
+    /// <summary>
+    ///     Gets the section after this one that has the same parent
+    /// </summary>
+    /// <exception cref="IndexOutOfRangeException">This is the last child, or it does not have a parent</exception>
     public ConfigurationSection Next()
     {
         if (Parent == null)
@@ -836,6 +1032,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent._children[index + 1];
     }
 
+    /// <summary>
+    ///     Gets the section after this one that has the same parent, or null if there is not one
+    /// </summary>
     public ConfigurationSection? NextOrDefault()
     {
         if (Parent == null)
@@ -928,11 +1127,22 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return text.ToString().TrimEnd(' ', '\t');
     }
 
+    /// <summary>
+    ///     Parses the text of a configuration, such as the output of 'show running-config'
+    /// </summary>
+    /// <param name="configuration">The text of the configuration</param>
+    /// <returns>The root, which holds the top level commands</returns>
     public static ConfigurationSection Parse(string configuration)
     {
         return Parse(configuration, new ConfigurationOptions());
     }
 
+    /// <summary>
+    ///     Parses the text of a configuration, such as the output of 'show running-config'
+    /// </summary>
+    /// <param name="configuration">The text of the configuration</param>
+    /// <param name="options">Controls how the configuration is parsed</param>
+    /// <returns>The root, which holds the top level commands</returns>
     public static ConfigurationSection Parse(string configuration, ConfigurationOptions options)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -1039,6 +1249,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
     }
 
+    /// <summary>
+    ///     Gets the section before this one that has the same parent
+    /// </summary>
+    /// <exception cref="IndexOutOfRangeException">This is the first child, or it does not have a parent</exception>
     public ConfigurationSection Previous()
     {
         if (Parent == null)
@@ -1052,6 +1266,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent._children[index - 1];
     }
 
+    /// <summary>
+    ///     Gets the section before this one that has the same parent, or null if there is not one
+    /// </summary>
     public ConfigurationSection? PreviousOrDefault()
     {
         if (Parent == null)
@@ -1065,7 +1282,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent._children[index - 1];
     }
 
+    /// <summary>
+    ///     Removes a child
+    /// </summary>
+    /// <param name="section">The section to remove</param>
     /// <returns>This section, which is the parent of the section that was removed</returns>
+    /// <exception cref="KeyNotFoundException">The section is not one of the children</exception>
     public ConfigurationSection Remove(ConfigurationSection section)
     {
         if (!TryRemove(section))
@@ -1074,7 +1296,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return this;
     }
 
+    /// <summary>
+    ///     Removes every child with a command
+    /// </summary>
+    /// <param name="command">The first line of the command</param>
     /// <returns>This section, which is the parent of the sections that were removed</returns>
+    /// <exception cref="KeyNotFoundException">There is no child with the command</exception>
     public ConfigurationSection Remove(string command)
     {
         if (!TryRemove(command))
@@ -1083,7 +1310,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return this;
     }
 
+    /// <summary>
+    ///     Removes this section from its parent
+    /// </summary>
     /// <returns>The section that was the parent of this section</returns>
+    /// <exception cref="InvalidOperationException">This section does not have a parent</exception>
     public ConfigurationSection RemoveSelf()
     {
         // keep the parent, it is cleared when this section is removed
@@ -1099,6 +1330,8 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     /// <param name="section">The section to copy. If it is a root then all of its children are copied</param>
     /// <returns>The first section that was inserted</returns>
+    /// <exception cref="ArgumentException">The section is a root without any children</exception>
+    /// <exception cref="InvalidOperationException">This section does not have a parent</exception>
     public ConfigurationSection Replace(ConfigurationSection section)
     {
         if (Parent == null)
@@ -1123,7 +1356,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     ///     Replaces this section with a new command. The children of this section are removed.
     ///     Use <see cref="Replace(string, bool)" /> to keep the children, such as when an interface is renamed.
     /// </summary>
+    /// <param name="line">The new command</param>
     /// <returns>The section that was inserted</returns>
+    /// <exception cref="InvalidOperationException">This section does not have a parent</exception>
     public ConfigurationSection Replace(string line)
     {
         return Replace(line, false);
@@ -1132,8 +1367,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <summary>
     ///     Replaces this section with a new command
     /// </summary>
+    /// <param name="line">The new command</param>
     /// <param name="keepChildren">True to copy the children of this section to the new section, false to remove them</param>
     /// <returns>The section that was inserted</returns>
+    /// <exception cref="InvalidOperationException">This section does not have a parent</exception>
     public ConfigurationSection Replace(string line, bool keepChildren)
     {
         if (Parent == null)
@@ -1161,20 +1398,26 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     Replaces this section with a new command. The children of this section are removed.
-    ///     Use <see cref="Replace(string, bool)" /> to keep the children, such as when an interface is renamed.
+    ///     Replaces this section with a new command, and changes the indention of all of the children of its parent. The children of this section are removed.
+    ///     Use <see cref="Replace(string, int, bool)" /> to keep the children, such as when an interface is renamed.
     /// </summary>
+    /// <param name="line">The new command</param>
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of the parent, which applies to all of its children</param>
     /// <returns>The section that was inserted</returns>
+    /// <exception cref="InvalidOperationException">This section does not have a parent</exception>
     public ConfigurationSection Replace(string line, int additionalIndention)
     {
         return Replace(line, additionalIndention, false);
     }
 
     /// <summary>
-    ///     Replaces this section with a new command
+    ///     Replaces this section with a new command, and changes the indention of all of the children of its parent
     /// </summary>
+    /// <param name="line">The new command</param>
+    /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of the parent, which applies to all of its children</param>
     /// <param name="keepChildren">True to copy the children of this section to the new section, false to remove them</param>
     /// <returns>The section that was inserted</returns>
+    /// <exception cref="InvalidOperationException">This section does not have a parent</exception>
     public ConfigurationSection Replace(string line, int additionalIndention, bool keepChildren)
     {
         // check this first, so that nothing is replaced when it is not valid
@@ -1187,25 +1430,31 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     Matches a sequence of regular expressions
+    ///     Finds the sections with a path that matches regular expressions. The first one is matched with the children of this section, the next one with their children, and so on.
     /// </summary>
-    /// <param name="patterns"></param>
-    /// <returns></returns>
+    /// <param name="patterns">A regular expression for each level of the path</param>
+    /// <returns>The sections that match the last pattern</returns>
     public ConfigurationSection[] Search([StringSyntax(StringSyntaxAttribute.Regex)] params string[] patterns)
     {
         return Match(patterns).Select(item => item.Section!).ToArray();
     }
 
     /// <summary>
-    ///     Matches a sequence of regular expressions
+    ///     Finds the sections with a path that matches regular expressions. The first one is matched with the children of this section, the next one with their children, and so on.
     /// </summary>
-    /// <param name="patterns"></param>
-    /// <returns></returns>
+    /// <param name="patterns">A regular expression for each level of the path</param>
+    /// <returns>The sections that match the last pattern</returns>
     public ConfigurationSection[] Search(params Regex[] patterns)
     {
         return Match(patterns).Select(item => item.Section!).ToArray();
     }
 
+    /// <summary>
+    ///     Finds the sections with a path that matches regular expressions, starting from a list of sections instead of the children of this section
+    /// </summary>
+    /// <param name="patterns">A regular expression for each level of the path</param>
+    /// <param name="sections">The sections that are matched with the first pattern</param>
+    /// <returns>The matches of every level, for each section that matches the last pattern</returns>
     public SectionMatchGroup[] SearchChildren(Regex[] patterns, List<ConfigurationSection> sections)
     {
         if (patterns.Length == 0)
@@ -1242,6 +1491,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return matches.ToArray();
     }
 
+    /// <summary>
+    ///     Writes this section and everything below it as the text of a configuration
+    /// </summary>
     public override string ToString()
     {
         var output = new StringBuilder();
@@ -1267,8 +1519,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     Adds a command, unless there already is a child with the same command
+    ///     Adds a command to the end of this section, unless there already is a child with the same command
     /// </summary>
+    /// <param name="line">The command to add</param>
     /// <returns>True if the command was added</returns>
     public bool TryAdd(string line)
     {
@@ -1292,7 +1545,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <summary>
     ///     Adds a copy of a section and its children, unless there already is a child with the same command
     /// </summary>
+    /// <param name="section">The section to copy</param>
     /// <returns>True if the section was added</returns>
+    /// <exception cref="ArgumentException">The section is a root, which does not have a command</exception>
     public bool TryAdd(ConfigurationSection section)
     {
         return TryAdd(section, out _);
@@ -1316,6 +1571,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return existingSection == null;
     }
 
+    /// <summary>
+    ///     Gets the first child with a command
+    /// </summary>
+    /// <param name="command">The first line of the command</param>
+    /// <param name="section">The child, or null if there is not one</param>
+    /// <returns>True if there is a child with the command</returns>
     public bool TryGet(string command, [NotNullWhen(true)] out ConfigurationSection? section)
     {
         var foundSection = _children.FirstOrDefault(item => item.Command == command);
@@ -1330,6 +1591,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return true;
     }
 
+    /// <summary>
+    ///     Removes a child
+    /// </summary>
+    /// <param name="section">The section to remove</param>
+    /// <returns>True if the section was one of the children</returns>
     public bool TryRemove(ConfigurationSection section)
     {
         var index = IndexOf(section);
@@ -1342,6 +1608,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return true;
     }
 
+    /// <summary>
+    ///     Removes every child with a command
+    /// </summary>
+    /// <param name="command">The first line of the command</param>
+    /// <returns>True if anything was removed</returns>
     public bool TryRemove(string command)
     {
         // remove all of the matching sections in a single pass
@@ -1407,7 +1678,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <summary>
     ///     Compares two configurations.
     ///     The order of the commands is ignored, except for the entries of access lists and the classes of policy maps, which a device evaluates in order.
+    ///     Comments are also ignored.
     /// </summary>
+    /// <param name="first">The configuration to compare from, such as the current one</param>
+    /// <param name="second">The configuration to compare to, such as the intended one</param>
     public static ComparisionResult Compare(ConfigurationSection first, ConfigurationSection second)
     {
         var mergedSection = new ConfigurationSection();
