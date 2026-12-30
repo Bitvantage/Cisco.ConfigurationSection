@@ -145,8 +145,19 @@ public class ConfigurationSection : IList<ConfigurationSection>
     internal ConfigurationSection(ConfigurationSection? parent, string? line, int additionalIndention)
     {
         Parent = parent;
-        Line = line;
+        Line = NormalizeLineEndings(line);
         AdditionalIndention = additionalIndention;
+    }
+
+    /// <summary>
+    ///     Multi-line commands, such as banners, always use the line endings of the platform so that they can be compared and written consistently
+    /// </summary>
+    private static string? NormalizeLineEndings(string? line)
+    {
+        if (line == null || !line.Contains('\n'))
+            return line;
+
+        return line.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
     }
 
     void ICollection<ConfigurationSection>.Add(ConfigurationSection item)
@@ -659,7 +670,6 @@ public class ConfigurationSection : IList<ConfigurationSection>
         var lastBannerLineNumber = -1;
 
         string line;
-        string newlineSequence = null;
 
         var additionalIndentations = 0;
 
@@ -671,7 +681,6 @@ public class ConfigurationSection : IList<ConfigurationSection>
             var lineMatch = lineMatches[lineNumber++];
             line = lineMatch.Groups["line"].Value;
             currentIndentionLevel = lineMatch.Groups["whiteSpaces"].Value.Length;
-            newlineSequence = lineMatch.Groups["newline"].Value;
 
             if (configState == ConfigState.Start && string.IsNullOrWhiteSpace(line))
             {
@@ -715,12 +724,11 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
             while (lineNumber <= lastBannerLineNumber)
             {
-                bannerBuilder.Append(newlineSequence);
+                bannerBuilder.Append(Environment.NewLine);
 
                 // keep the leading and trailing whitespace, it is part of the banner
                 var bannerLineMatch = lineMatches[lineNumber++];
-                newlineSequence = bannerLineMatch.Groups["newline"].Value;
-                bannerBuilder.Append(bannerLineMatch.Value, 0, bannerLineMatch.Length - newlineSequence.Length);
+                bannerBuilder.Append(bannerLineMatch.Value, 0, bannerLineMatch.Length - bannerLineMatch.Groups["newline"].Length);
             }
 
             // anything after the closing delimiter is not part of the banner

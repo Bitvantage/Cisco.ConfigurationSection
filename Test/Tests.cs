@@ -1725,4 +1725,20 @@ public class Tests
 
         Assert.That(configuration[0].Line, Is.EqualTo("banner motd ^\n\tline 1\nline 2   \n^".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "The line endings of the source do not affect banners")]
+    public void Banner11()
+    {
+        var windows = ConfigurationSection.Parse("banner motd ^\r\nline 1\r\n^\r\nhostname x\r\n");
+        var unix = ConfigurationSection.Parse("banner motd ^\nline 1\n^\nhostname x\n");
+
+        var built = new ConfigurationSection();
+        built.Add("banner motd ^\nline 1\n^");
+        built.Add("hostname x");
+
+        Assert.That(windows.ToString(), Is.EqualTo("banner motd ^\nline 1\n^\nhostname x\n".Replace("\n", Environment.NewLine)));
+        Assert.That(unix.ToString(), Is.EqualTo(windows.ToString()));
+        Assert.That(built.ToString(), Is.EqualTo(windows.ToString()));
+        Assert.That(ConfigurationSection.Compare(windows, unix).Differences().Section, Is.Empty);
+    }
 }
