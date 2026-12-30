@@ -4233,4 +4233,59 @@ public class Tests
         Assert.Throws<ArgumentException>(() => PatchWithFixups("a\n", "", new TestPatchFixup(removed => removed.Recreate(other[0]))));
         Assert.Throws<ArgumentNullException>(() => ConfigurationSection.Compare(other, other).Patch(null!));
     }
+
+    [Test(Description = "The device removes every command of a neighbor together with its AS number")]
+    public void PatchFixupNeighbor01()
+    {
+        var text = "router bgp 65000\n neighbor 10.0.0.1 remote-as 65001\n neighbor 10.0.0.1 description Core\n neighbor 10.0.0.1 password old\n neighbor 10.0.0.10 remote-as 65010\n neighbor 10.0.0.10 description Other\n address-family ipv4\n  neighbor 10.0.0.1 activate\n  neighbor 10.0.0.10 activate\n exit-address-family\n address-family ipv4 vrf A\n  neighbor 10.0.0.1 remote-as 65100\n  neighbor 10.0.0.1 activate\n exit-address-family\n";
+        var patch = PatchWithFixups(text, text.Replace("65001", "65002").Replace(" neighbor 10.0.0.1 password old\n", ""));
+
+        // the other neighbors are not changed, which includes the one in the VRF
+        Assert.That(patch.ToString(), Is.EqualTo("""
+              router bgp 65000
+            <  no neighbor 10.0.0.1 password old
+            <  no neighbor 10.0.0.1 remote-as 65001
+              router bgp 65000
+            >  neighbor 10.0.0.1 remote-as 65002
+            >  neighbor 10.0.0.1 description Core
+               address-family ipv4
+            >   neighbor 10.0.0.1 activate
+
+            """));
+        Assert.That(patch.AppliedFixups.Select(item => item.ToString()), Is.EqualTo(new[]
+        {
+            @"BgpNeighborFixup: \router bgp 65000\neighbor 10.0.0.1 description Core added again because of \router bgp 65000\neighbor 10.0.0.1 remote-as 65001",
+            @"BgpNeighborFixup: \router bgp 65000\address-family ipv4\neighbor 10.0.0.1 activate added again because of \router bgp 65000\neighbor 10.0.0.1 remote-as 65001"
+        }));
+    }
+
+    [TestCase(" neighbor 10.0.0.1 remote-as 65001\n neighbor 10.0.0.1 description Core\n", "", " no neighbor 10.0.0.1 description Core\n no neighbor 10.0.0.1 remote-as 65001\n", Description = "Nothing is added again when the neighbor is removed")]
+    [TestCase(" neighbor 10.0.0.1 remote-as 65001\n neighbor 10.0.0.1 description Core\n", " neighbor 10.0.0.1 remote-as 65001\n neighbor 10.0.0.1 description Edge\n", " no neighbor 10.0.0.1 description Core\nrouter bgp 65000\n neighbor 10.0.0.1 description Edge\n", Description = "The neighbor is not removed")]
+    [TestCase(" neighbor A peer-group\n neighbor 10.0.0.1 remote-as 65001\n neighbor 10.0.0.1 description Core\n", " neighbor A peer-group\n neighbor 10.0.0.1 peer-group A\n neighbor 10.0.0.1 description Core\n", " no neighbor 10.0.0.1 remote-as 65001\nrouter bgp 65000\n neighbor 10.0.0.1 peer-group A\n neighbor 10.0.0.1 description Core\n")]
+    public void PatchFixupNeighbor02(string first, string second, string expected)
+    {
+        var patch = PatchWithFixups($"router bgp 65000\n bgp log-neighbor-changes\n{first}", $"router bgp 65000\n bgp log-neighbor-changes\n{second}");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"router bgp 65000\n{expected}".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "The dependent commands of a command that is added are only restored when the fixup asks for it")]
+    public void PatchFixupDependentLines01()
+    {
+        const string first = "a\n name (1)\n x (1) z\n x 1 z\n b\n  x (1) y\n   y.1\nx (1) z\n";
+        const string second = "a\n set (1)\n x (1) z\n x 1 z\n b\n  x (1) y\n   y.1\nx (1) z\n";
+
+        Assert.That(PatchWithFixups(first, second, new DependentLinesFixup(@"^set (?<value>\S+)$", "^x {value} [yz]{1}$")).Section.ToString(), Is.EqualTo("a\n no name (1)\na\n set (1)\n".Replace("\n", Environment.NewLine)));
+        Assert.That(PatchWithFixups(first, second, new DependentLinesFixup(@"^set (?<value>\S+)$", "^x {value} [yz]{1}$") { IncludeAdded = true }).Section.ToString(), Is.EqualTo("a\n no name (1)\na\n set (1)\n x (1) z\n b\n  x (1) y\n   y.1\n".Replace("\n", Environment.NewLine)));
+        Assert.That(PatchWithFixups(first, second, new DependentLinesFixup("^name ", "^b$")).Section.ToString(), Is.EqualTo("a\n no name (1)\na\n set (1)\n b\n  x (1) y\n   y.1\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [TestCase("^a (?<name>.*)$", "^b {other}$")]
+    [TestCase("^a (", "^b$")]
+    [TestCase("^a$", "^b (")]
+    public void PatchFixupDependentLines02(string commandPattern, string dependentPattern)
+    {
+        Assert.That(() => new DependentLinesFixup(commandPattern, dependentPattern), Throws.InstanceOf<ArgumentException>());
+        Assert.DoesNotThrow(() => new DependentLinesFixup("^a$", @"^\p{Lu}{2}$"));
+    }
 }
