@@ -18,7 +18,9 @@
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<Description>Facilitate parsing configuration files from Cisco routers and switches into a document object model (DOM) enabling network administrators and developers to easily read, query, and modify the structured data from Cisco device configurations</Description>
-		<Copyright>Copyright © Michael Crino 2025</Copyright>
+		<Authors>Michael Crino</Authors>
+		<Company>Bitvantage</Company>
+		<Copyright>Copyright (c) 2024-2026 Michael Crino</Copyright>
 		<RepositoryUrl>https://github.com/Bitvantage/Cisco.ConfigurationSection.git</RepositoryUrl>
 
 	</PropertyGroup>
