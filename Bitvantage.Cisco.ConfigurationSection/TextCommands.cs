@@ -24,6 +24,10 @@ internal static partial class TextCommands
     private static partial Regex DelimitedCommandRegex { get; }
 
     private const string DisplayedEndOfText = "^C";
+    private const string EndOfText = "\x03";
+
+    // the delimiters that can be used instead of ^C, in order of preference
+    private const string TypedDelimiters = "#@~$%|=+*";
 
     /// <summary>
     ///     Finds the end of the text of a command
@@ -52,6 +56,78 @@ internal static partial class TextCommands
         return MatchText(command, isTopLevel)?.Groups["name"].Value;
     }
 
+    /// <summary>
+    ///     Gets a value that is the same for two commands that do the same thing.
+    ///     A device displays the delimiter of a banner as ^C, no matter which character was typed, so the delimiter is not part of it.
+    /// </summary>
+    /// <param name="line">The command, with all of its text</param>
+    /// <param name="isTopLevel">True if the command belongs to the root</param>
+    public static string GetComparisonKey(string line, bool isTopLevel)
+    {
+        return Split(line, isTopLevel) is { } parts ? $"{parts.Name}\n{parts.Text}" : line;
+    }
+
+    /// <summary>
+    ///     Changes the ^C delimiter of a command to a character that can be typed.
+    ///     A device reads a ^C that is pasted as a ^ delimiter, and the C as the first letter of the text.
+    /// </summary>
+    /// <param name="line">The command, with all of its text</param>
+    /// <param name="isTopLevel">True if the command belongs to the root</param>
+    /// <returns>The command with the new delimiter, or the same command if it has a delimiter that can be typed</returns>
+    public static string ReplaceDisplayedDelimiter(string line, bool isTopLevel)
+    {
+        if (Split(line, isTopLevel) is not { } parts || parts.Delimiter is not (DisplayedEndOfText or EndOfText))
+            return line;
+
+        var delimiterIndex = TypedDelimiters.AsSpan().IndexOfAnyExcept(parts.Text);
+
+        // every one of them is in the text
+        if (delimiterIndex < 0)
+            return line;
+
+        var delimiter = TypedDelimiters[delimiterIndex];
+
+        return $"{parts.Name} {delimiter}{parts.Text}{delimiter}";
+    }
+
+    /// <summary>
+    ///     Splits a command into its name, its delimiter, and the text between the delimiters
+    /// </summary>
+    /// <returns>The parts, or null if the command does not have any text</returns>
+    private static (string Name, string Delimiter, string Text)? Split(string line, bool isTopLevel)
+    {
+        var match = MatchText(line, isTopLevel);
+
+        if (match == null)
+            return null;
+
+        var text = match.Groups["text"].Value;
+        var firstLineLength = text.AsSpan().IndexOfAny('\r', '\n') is var lineEndIndex and >= 0 ? lineEndIndex : text.Length;
+
+        foreach (var delimiter in GetDelimiters(text))
+        {
+            // the text ends on the first line, or at the end of the last one
+            var endIndex = text.IndexOf(delimiter, delimiter.Length, firstLineLength - delimiter.Length, StringComparison.Ordinal);
+
+            if (endIndex < 0 && text.Length > firstLineLength && text.EndsWith(delimiter, StringComparison.Ordinal))
+                endIndex = text.Length - delimiter.Length;
+
+            if (endIndex >= 0)
+                return (match.Groups["name"].Value, delimiter, text[delimiter.Length..endIndex]);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Gets the delimiters that some text can start with.
+    ///     ^C is either how the end of text character is displayed, or a ^ delimiter followed by text that starts with a C.
+    /// </summary>
+    private static string[] GetDelimiters(string text)
+    {
+        return text.StartsWith(DisplayedEndOfText, StringComparison.Ordinal) ? [DisplayedEndOfText, "^"] : [text[..1]];
+    }
+
     private static Match? MatchText(string command, bool isTopLevel)
     {
         // most commands do not have text, and this is faster than the regular expressions
@@ -69,11 +145,9 @@ internal static partial class TextCommands
     private static int FindDelimiter(string configuration, Match match, int position)
     {
         // the text starts with the opening delimiter
-        // ^C is either how the end of text character is displayed, or a ^ delimiter followed by text that starts with a C
         var text = match.Groups["text"].Value;
-        var delimiters = text.StartsWith(DisplayedEndOfText, StringComparison.Ordinal) ? new[] { DisplayedEndOfText, "^" } : new[] { text[..1] };
 
-        foreach (var delimiter in delimiters)
+        foreach (var delimiter in GetDelimiters(text))
         {
             if (text.IndexOf(delimiter, delimiter.Length, StringComparison.Ordinal) >= 0)
                 return position;

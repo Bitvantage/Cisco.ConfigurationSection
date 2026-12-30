@@ -128,11 +128,13 @@ var isAdded = configuration.TryAdd("ip routing");
 A command cannot start with whitespace, since the parent of the node decides how the command is indented. Only commands with text, such as banners and macros, can have more than one line. The text after the first line can start with whitespace, and has to end with the closing delimiter.
 ```csharp
 configuration.Add("""
-    banner motd ^C
+    banner motd #
        Authorized access only
-    ^C
+    #
     """);
 ```
+
+A device displays the delimiter of every banner as ^C, no matter which character was typed. When that output is pasted back, the device uses the ^ character as the delimiter and adds the letter C to the text. The ToString() method writes a banner the same way that it was read, so choose a delimiter that can be typed for a new banner.
 
 ### Copying a Node to Another Configuration
 A node is copied when it is added to another node, and the new copy is returned. The Add() method adds the copy to the node that it is called on. The AddWithAncestors() method adds the copy to the same place that the original has in its own configuration, and creates the parents that are missing.
@@ -247,7 +249,7 @@ var interfaces = sectionMatches
 ```
 
 ## Comparing Configurations
-The static Compare() method compares two configurations. The order of the commands only matters when a device evaluates them in order, such as the entries of an access list. Comments are ignored.
+The static Compare() method compares two configurations. The order of the commands only matters when a device evaluates them in order, such as the entries of an access list. Comments and the delimiters of banners are ignored.
 ```csharp
 var current = ConfigurationSection.Parse("""
     interface GigabitEthernet0/1
@@ -285,6 +287,8 @@ interface GigabitEthernet0/1
 interface GigabitEthernet0/1
  description Uplink to Core Switch
 ```
+
+The new banners in a patch never use ^C as the delimiter, so the patch can be pasted to a device.
 
 Removing a command can also remove other commands on the device. For example, no neighbor 10.0.0.1 remote-as 65001 removes every command of that neighbor, and the patch does not add them again. The configure replace command of IOS solves this problem by making more than one pass. A patch needs the same treatment, so read the configuration from the device after the patch is applied, and compare it again until the patch is empty.
 

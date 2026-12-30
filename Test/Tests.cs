@@ -3859,4 +3859,38 @@ public class Tests
 
         Assert.That(configuration.ToString(), Is.EqualTo("interface A\n ! one\n shutdown\n ! two\nvlan 10\n".Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase("banner motd ^C\nAuthorized\n^C", "banner motd #\nAuthorized\n#")]
+    [TestCase("banner motd ^CAuthorized^C", "banner motd #Authorized#")]
+    [TestCase("banner motd ^CCisco^C", "banner motd ^Cisco^")]
+    [TestCase("banner motd ^CAuthorized\n  text ^C", "banner motd \u0003Authorized\n  text \u0003")]
+    public void CompareDelimiter01(string first, string second)
+    {
+        var comparison = ConfigurationSection.Compare(ConfigurationSection.Parse(first), ConfigurationSection.Parse(second));
+
+        Assert.That(comparison.Differences().Section, Is.Empty);
+        Assert.That(comparison.Patch().Section, Is.Empty);
+    }
+
+    [Test(Description = "A banner that was pasted with ^C has an additional C")]
+    public void CompareDelimiter02()
+    {
+        var comparison = ConfigurationSection.Compare(ConfigurationSection.Parse("banner motd ^CC\nAuthorized\n^C\n"), ConfigurationSection.Parse("banner motd ^C\nAuthorized\n^C\n"));
+
+        Assert.That(comparison.Patch().ToString(), Is.EqualTo("< no banner motd\n> banner motd #\n> Authorized\n> #\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [TestCase("banner motd ^CAuthorized^C", "banner motd #Authorized#")]
+    [TestCase("banner motd ^Citation^", "banner motd ^Citation^")]
+    [TestCase("banner motd \u0003Contact #noc\n\u0003", "banner motd @Contact #noc\n@")]
+    [TestCase("banner motd ^C#@~$%|=+*^C", "banner motd ^C#@~$%|=+*^C")]
+    [TestCase("banner motd xAuthorizedx", "banner motd xAuthorizedx")]
+    [TestCase("aaa authentication banner ^C\nAuthorized\n^C", "aaa authentication banner #\nAuthorized\n#")]
+    [TestCase("parameter-map type webauth global\n banner text ^C\nAuthorized\n^C", "parameter-map type webauth global\n banner text #\nAuthorized\n#")]
+    public void ComparePatchDelimiter01(string second, string expected)
+    {
+        var patch = ConfigurationSection.Compare(new ConfigurationSection(), ConfigurationSection.Parse(second)).Patch();
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"{expected}\n".Replace("\n", Environment.NewLine)));
+    }
 }

@@ -1170,7 +1170,15 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     internal ConfigurationSection AddCopy(ConfigurationSection section)
     {
-        return InsertSection(GetAppendIndex(), new ConfigurationSection(this, section.Line));
+        return AddCopy(section.Line!);
+    }
+
+    /// <summary>
+    ///     Adds an ordinary section with a command that was already checked
+    /// </summary>
+    internal ConfigurationSection AddCopy(string line)
+    {
+        return InsertSection(GetAppendIndex(), new ConfigurationSection(this, line));
     }
 
     /// <summary>
@@ -1981,7 +1989,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <summary>
     ///     Compares two configurations.
     ///     The order of the commands is ignored, except for the commands that a device evaluates in order, such as the entries of access lists and community lists, and the classes of policy maps.
-    ///     Comments are also ignored.
+    ///     Comments, and the delimiters of banners, are also ignored.
     /// </summary>
     /// <param name="first">The configuration to compare from, such as the current one</param>
     /// <param name="second">The configuration to compare to, such as the intended one</param>
@@ -2123,7 +2131,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
         for (var index = destination._children.Count - 1; index >= 0; index--)
         {
-            var line = destination._children[index].Line!;
+            var line = TextCommands.GetComparisonKey(destination._children[index].Line!, source.IsRoot);
 
             nextIndexes[index] = firstIndexes.GetValueOrDefault(line, -1);
             firstIndexes[line] = index;
@@ -2134,7 +2142,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
         for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
         {
-            var line = sourceSections[sourceIndex].Line!;
+            var line = TextCommands.GetComparisonKey(sourceSections[sourceIndex].Line!, source.IsRoot);
             var matchingIndex = firstIndexes.GetValueOrDefault(line, -1);
 
             matchingIndexes[sourceIndex] = matchingIndex;
