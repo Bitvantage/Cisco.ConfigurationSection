@@ -2039,4 +2039,15 @@ public class Tests
 
         Assert.That(configuration.DescendantsAndSelf().Select(item => item.Command), Is.EqualTo(new[] { "", "a", "a.1" }));
     }
+
+    [Test(Description = "Nothing matches when there is nothing to search for")]
+    public void Find03()
+    {
+        var configuration = ConfigurationSection.Parse("a\n");
+
+        Assert.That(configuration.Find(), Is.Empty);
+        Assert.That(configuration.Contains(), Is.False);
+        Assert.That(configuration.Match(Array.Empty<string>()), Is.Empty);
+        Assert.That(configuration.Search(Array.Empty<System.Text.RegularExpressions.Regex>()), Is.Empty);
+    }
 }

@@ -569,6 +569,9 @@ public class ConfigurationSection : IList<ConfigurationSection>
     /// <returns></returns>
     public ConfigurationSection[] Find(params string[] patterns)
     {
+        if (patterns.Length == 0)
+            return Array.Empty<ConfigurationSection>();
+
         var matches = new List<ConfigurationSection>();
 
         FindChildren(patterns, 0, _children, matches);
@@ -965,6 +968,9 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public SectionMatchGroup[] SearchChildren(Regex[] patterns, List<ConfigurationSection> sections)
     {
+        if (patterns.Length == 0)
+            return Array.Empty<SectionMatchGroup>();
+
         List<SectionMatchGroup> matches = new();
 
         var matchHistory = new Stack<SectionMatch>();
