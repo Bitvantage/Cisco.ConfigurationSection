@@ -174,6 +174,7 @@ public class LineContext
 
     /// <summary>
     ///     Changes the command. A comment can be changed to a command, but not the other way around.
+    ///     When a top level command is changed to 'end', the lines after it are not parsed.
     /// </summary>
     /// <param name="command">The new command</param>
     /// <exception cref="ArgumentException">The command is blank, starts with whitespace, has more than one line, or is a comment</exception>

@@ -166,7 +166,7 @@ configuration["interface GigabitEthernet0/1"].AdditionalChildIndention = 1;
 ```
 
 ### Updating a Node
-Nodes are immutable; however an existing node can be replaced by another node
+The command of an ordinary node does not change after the node is created. The Replace() method replaces the node with a new one.
 ```csharp
 var configuration = ConfigurationSection.Parse("""
     interface GigabitEthernet0/1
@@ -245,6 +245,50 @@ var interfaces = sectionMatches
         Mask = IPAddress.Parse(item.Match!.Groups["mask"].Value)
     }).ToList();
 ```
+
+## Comparing Configurations
+The static Compare() method compares two configurations. The order of the commands only matters when a device evaluates them in order, such as the entries of an access list. Comments are ignored.
+```csharp
+var current = ConfigurationSection.Parse("""
+    interface GigabitEthernet0/1
+     description Spare
+     ip address 192.168.1.1 255.255.255.0
+     shutdown
+    """);
+
+var intended = ConfigurationSection.Parse("""
+    interface GigabitEthernet0/1
+     description Uplink to Core Switch
+     ip address 192.168.1.1 255.255.255.0
+    """);
+
+var comparison = ConfigurationSection.Compare(current, intended);
+
+Console.WriteLine(comparison.Differences());
+```
+```
+  interface GigabitEthernet0/1
+<  description Spare
+>  description Uplink to Core Switch
+<  shutdown
+```
+
+### Generating a Patch
+The Patch() method generates the commands that change the first configuration to the second one. A command is removed before the command that replaces it is added. The Section property has the commands without the markers.
+```csharp
+var commands = comparison.Patch().Section.ToString();
+```
+```
+interface GigabitEthernet0/1
+ no shutdown
+ no description Spare
+interface GigabitEthernet0/1
+ description Uplink to Core Switch
+```
+
+Removing a command can also remove other commands on the device. For example, no neighbor 10.0.0.1 remote-as 65001 removes every command of that neighbor, and the patch does not add them again. The configure replace command of IOS solves this problem by making more than one pass. A patch needs the same treatment, so read the configuration from the device after the patch is applied, and compare it again until the patch is empty.
+
+Always review a patch before applying it. The device does not have the removed commands until the patch adds them again, and an access list is incomplete during that time.
 
 ## Parsing Options
 Comments are part of the configuration by default. A comment never has children, so the commands after a comment belong to the same node as the commands before it. The RemoveComments option leaves out the lines that start with ! or #, and does not change the text of banners.

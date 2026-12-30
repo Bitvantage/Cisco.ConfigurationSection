@@ -65,8 +65,14 @@ namespace Bitvantage.Cisco
         /// Due to various inconsistencies in the configuration file structure the generated <see cref="ConfigurationSection"/> may not actually work. 
         /// </summary>
         /// <remarks>
-        /// New commands are always added to the end of a section. When an entry is added to the middle of an access list, the entries after it are removed and added again.
+        /// <para>
+        /// A command is removed before the command that replaces it is added. New commands are always added to the end of a section. When an entry is added to the middle of an access list, the entries after it are removed and added again.
         /// The access list is incomplete while the patch is applied.
+        /// </para>
+        /// <para>
+        /// Removing a command can also remove other commands on the device. For example, 'no neighbor 10.0.0.1 remote-as 65001' removes every command of that neighbor, and the patch does not add them again.
+        /// After the patch is applied, read the configuration from the device and compare it again, until the patch is empty. The configure replace command of IOS also makes more than one pass.
+        /// </para>
         /// </remarks>
         public ComparisionContext Patch()
         {
