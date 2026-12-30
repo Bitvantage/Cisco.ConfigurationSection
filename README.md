@@ -301,9 +301,10 @@ Some commands do not work like most others when they are removed or added. A pat
 | --- | --- |
 | CertificateFixup | Removes a certificate or a public key and adds it again when its text changes |
 | SectionEndFixup | Does not remove commands such as exit-address-family, since they cannot be negated |
-| NoIpAddressFixup | Does not remove no ip address, since the positive command needs an address |
+| IpAddressFixup | Removes the secondary addresses of an interface before the primary address, and does not remove no ip address |
 | BannerFixup | Removes a banner without its text, and adds a banner with a delimiter that can be typed |
 | NumberedAccessListFixup | Adds every entry of a numbered access list again after an entry is removed |
+| AllowedVlanFixup | Replaces the whole VLAN list of a trunk, since a device allows every VLAN when a part of the list is removed |
 | BgpNeighborFixup | Adds the commands of a BGP neighbor again after its remote-as or peer-group command is removed |
 | VrfForwardingFixup | Adds the addresses and other layer 3 commands of an interface again after its VRF changes |
 | AddressFamilyExitFixup | Leaves an address family before the next command of the router |

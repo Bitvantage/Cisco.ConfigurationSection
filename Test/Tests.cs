@@ -4372,9 +4372,10 @@ public class Tests
         Assert.That(patch.AppliedFixups, Is.Empty);
 
         // the secondary address did not change, but the device removes it, and it has to be after the new address
+        // the device does not accept the removal of the primary address while there is a secondary address
         patch = PatchWithFixups($"interface Gi0/1\n{first} ip address 10.0.0.1 255.255.255.0\n{secondary}", $"interface Gi0/1\n{second} ip address 10.0.0.2 255.255.255.0\n{secondary}");
 
-        Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected} ip address 10.0.0.2 255.255.255.0\n{secondary}".Replace("\n", Environment.NewLine)));
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected} ip address 10.0.0.2 255.255.255.0\n{secondary}".Replace(" no ip address 10.0.0.1 255.255.255.0\n", "").Replace("interface Gi0/1\ninterface Gi0/1\n", "interface Gi0/1\n").Replace("\n", Environment.NewLine)));
     }
 
     [TestCase("allowed vlan 10,20\n add 30\n add 40\n", "allowed vlan 10,20\n add 30\n add 41\n", " allowed vlan 10,20\n add 30\n add 41\n", Description = "The last part is changed")]
@@ -4391,5 +4392,17 @@ public class Tests
         static string GetConfiguration(string list) => $"interface Gi0/1\n switchport mode trunk\n{GetCommands(list.Length == 0 ? "" : $" {list}")}";
 
         static string GetCommands(string list) => list.Replace(" add ", " allowed vlan add ").Replace("allowed vlan", "switchport trunk allowed vlan");
+    }
+
+    [TestCase(" ip address 10.0.9.1 255.255.255.0 secondary\n ip address 10.0.0.1 255.255.255.0\n", "", " no ip address 10.0.9.1 255.255.255.0 secondary\n no ip address 10.0.0.1 255.255.255.0\n", Description = "The order of IOS 15.2")]
+    [TestCase(" ip address 10.0.0.1 255.255.255.0\n ip address 10.0.9.1 255.255.255.0 secondary\n", "", " no ip address 10.0.9.1 255.255.255.0 secondary\n no ip address 10.0.0.1 255.255.255.0\n")]
+    [TestCase(" ip address 10.0.9.1 255.255.255.0 secondary\n ip address 10.0.0.1 255.255.255.0\n", " ip address 10.0.9.1 255.255.255.0 secondary\n ip address 10.0.0.2 255.255.255.0\n", " ip address 10.0.0.2 255.255.255.0\n", Description = "The secondary address stays")]
+    [TestCase(" ip address 10.0.9.1 255.255.255.0 secondary\n ip address 10.0.0.1 255.255.255.0\n", " ip address 10.0.0.1 255.255.255.0 secondary\n ip address 10.0.9.1 255.255.255.0\n", " no ip address 10.0.9.1 255.255.255.0 secondary\n no ip address 10.0.0.1 255.255.255.0\ninterface Gi0/1\n ip address 10.0.0.1 255.255.255.0 secondary\n ip address 10.0.9.1 255.255.255.0\n", Description = "The addresses are swapped")]
+    public void PatchFixupIpAddress01(string first, string second, string expected)
+    {
+        var patch = PatchWithFixups($"interface Gi0/1\n{first} negotiation auto\n", $"interface Gi0/1\n{second} negotiation auto\n");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected}".Replace("\n", Environment.NewLine)));
+        Assert.That(patch.SectionMatch.Keys, Is.EquivalentTo(patch.Section.Descendants()));
     }
 }

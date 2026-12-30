@@ -19,7 +19,7 @@ public static class PatchFixups
     [
         new CertificateFixup(),
         new SectionEndFixup(),
-        new NoIpAddressFixup(),
+        new IpAddressFixup(),
         new BannerFixup(),
         new NumberedAccessListFixup(),
         new AllowedVlanFixup(),
