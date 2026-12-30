@@ -18,3 +18,4 @@
 * Add XML comments to the public types and members
 * Add code comments where the intent is not obvious
 * Ensure variable and method names are descriptive
+* Bump the version
