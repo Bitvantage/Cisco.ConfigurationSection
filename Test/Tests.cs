@@ -3468,4 +3468,17 @@ public class Tests
 
         Assert.That(configuration, Has.Count.EqualTo(2));
     }
+
+    [TestCase("a\nend\n", "b\nend\n", "a\nb\nend\n")]
+    [TestCase("a\nend\n", "end\n", "a\nend\n")]
+    [TestCase("a\nend\n", "b\n", "a\nb\n")]
+    [TestCase("end\n", "end\n", "end\n")]
+    public void ReplaceEnd03(string text, string replacement, string expected)
+    {
+        var configuration = ConfigurationSection.Parse(text);
+        var newSection = configuration["end"].Replace(ConfigurationSection.Parse(replacement));
+
+        Assert.That(configuration.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+        Assert.That(newSection.Command, Is.EqualTo(replacement.Split('\n')[0]));
+    }
 }

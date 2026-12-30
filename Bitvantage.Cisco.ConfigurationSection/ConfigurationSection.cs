@@ -1505,11 +1505,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         if (sectionClones.Count == 0)
             throw new ArgumentException("There are no sections to replace this section with", nameof(section));
 
-        // insert the new sections first, so that they line up with this one
-        parent.InsertClones(childIndex, sectionClones);
+        // remove this section first, since it can be the end command and there can only be one
         RemoveSelf();
+        parent.InsertClones(childIndex, sectionClones);
 
-        // nothing is inserted when the only new section is a second end command
+        // nothing is inserted at the index when the only new section is an end command
         return sectionClones.FirstOrDefault() ?? parent._children.Last();
     }
 
