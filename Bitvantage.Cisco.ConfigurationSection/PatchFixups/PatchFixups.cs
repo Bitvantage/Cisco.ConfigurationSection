@@ -26,6 +26,7 @@ public static class PatchFixups
         new BgpNeighborFixup(),
         new VrfForwardingFixup(),
         new IpSlaFixup(),
+        new ShutdownFixup(),
         new AddressFamilyExitFixup()
     ];
 }

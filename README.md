@@ -312,6 +312,7 @@ Some commands do not work like most others when they are removed or added. A pat
 | BgpNeighborFixup | Adds the commands of a BGP neighbor or the members of a peer group again after a remote-as or peer-group command is removed |
 | VrfForwardingFixup | Adds the addresses and other layer 3 commands of an interface again after its VRF changes |
 | IpSlaFixup | Removes an IP SLA operation and adds it again with its schedule, since a scheduled operation cannot be changed |
+| ShutdownFixup | Does not send no shutdown when the patch also removes the interface or the BGP neighbor |
 | AddressFamilyExitFixup | Leaves an address family before the next command of the router |
 
 The Fixups option of the Patch() method replaces the list. The following example leaves out one of the built-in fixups and adds a custom one.

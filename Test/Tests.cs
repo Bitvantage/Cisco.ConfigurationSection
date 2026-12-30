@@ -4484,4 +4484,18 @@ public class Tests
 
         Assert.That(patch.Section.ToString(), Is.EqualTo("no aaa authentication banner\nno ip admission auth-proxy-banner http ^x^\n".Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase("interface Vlan10\n shutdown\n ip address 10.0.0.1 255.255.255.0\n", "", "interface Vlan10\n no ip address 10.0.0.1 255.255.255.0\nno interface Vlan10\n")]
+    [TestCase("interface Vlan10\n shutdown\n", "", "no interface Vlan10\n", Description = "The interface does not have other commands")]
+    [TestCase("interface Vlan10\n shutdown\n", "interface Vlan10\n", "interface Vlan10\n no shutdown\n", Description = "The interface stays")]
+    [TestCase("interface Vlan10\n shutdown\ninterface Vlan100\n shutdown\n", "interface Vlan100\n", "interface Vlan100\n no shutdown\nno interface Vlan10\n", Description = "Another interface is removed")]
+    [TestCase("interface Vlan10\n no shutdown\n", "", "interface Vlan10\n shutdown\nno interface Vlan10\n", Description = "The interface is shut down before it is removed")]
+    [TestCase("router bgp 1\n neighbor A peer-group\n neighbor A shutdown\n neighbor 10.0.0.1 remote-as 2\n neighbor 10.0.0.1 shutdown\n neighbor 10.0.0.10 remote-as 2\n neighbor 10.0.0.10 shutdown\n", "router bgp 1\n neighbor 10.0.0.10 remote-as 2\n", "router bgp 1\n no neighbor 10.0.0.10 shutdown\n no neighbor 10.0.0.1 remote-as 2\n no neighbor A peer-group\n")]
+    public void PatchFixupShutdown01(string first, string second, string expected)
+    {
+        var patch = PatchWithFixups(first, second);
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+        Assert.That(patch.SectionMatch.Keys, Is.EquivalentTo(patch.Section.Descendants()));
+    }
 }
