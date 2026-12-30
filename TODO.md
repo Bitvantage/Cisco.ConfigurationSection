@@ -15,7 +15,6 @@
 * When adding a ConfigurationSection to another ConfigurationSection, should this automaticly create any parent objects
 * End requires some sort of speical handeling. The way it works now does not make much sense
 * Add(ConfigurationSection) should return the new ConfigurationSection
-* Change the license to MIT
 * Add XML comments to the public types and members
 * Add code comments where the intent is not obvious
 * Ensure variable and method names are descriptive
