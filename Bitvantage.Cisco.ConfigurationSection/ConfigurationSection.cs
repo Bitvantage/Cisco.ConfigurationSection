@@ -1848,6 +1848,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
             LinkedListNode<ConfigurationSection>? previousNode = null;
             var previousGroupNodes = new Dictionary<string, LinkedListNode<ConfigurationSection>>();
+            Dictionary<string, LinkedListNode<ConfigurationSection>>? firstGroupNodes = null;
 
             for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
             {
@@ -1870,7 +1871,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                         destinationNode = destinationSections.AddLast(newSection);
                     else if (group != null && previousGroupNodes.TryGetValue(group, out var previousGroupNode))
                         destinationNode = destinationSections.AddAfter(previousGroupNode, newSection);
-                    else if (group != null && Array.Find(destinationNodes, node => OrderedCommands.GetGroup(parent.Source, node.Value.Command) == group) is { } firstGroupNode)
+                    else if (group != null && (firstGroupNodes ??= GetFirstGroupNodes(parent.Source, destinationNodes)).TryGetValue(group, out var firstGroupNode))
                         destinationNode = destinationSections.AddBefore(firstGroupNode, newSection);
                     else if (previousNode != null)
                         destinationNode = destinationSections.AddAfter(previousNode, newSection);
@@ -1901,6 +1902,18 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         static IEnumerable<ConfigurationSection> GetCommands(ConfigurationSection section)
         {
             return section._children.Where(item => !item.IsComment);
+        }
+
+        // the first node of every group, such as the first entry of each access list
+        static Dictionary<string, LinkedListNode<ConfigurationSection>> GetFirstGroupNodes(ConfigurationSection source, LinkedListNode<ConfigurationSection>[] nodes)
+        {
+            var firstNodes = new Dictionary<string, LinkedListNode<ConfigurationSection>>();
+
+            foreach (var node in nodes)
+                if (OrderedCommands.GetGroup(source, node.Value.Command) is { } group)
+                    firstNodes.TryAdd(group, node);
+
+            return firstNodes;
         }
 
         static IEnumerable<LinkedListNode<ConfigurationSection>> GetNodes(LinkedList<ConfigurationSection> sections)
