@@ -23,6 +23,7 @@ public static class PatchFixups
         new BannerFixup(),
         new NumberedAccessListFixup(),
         new BgpNeighborFixup(),
-        new VrfForwardingFixup()
+        new VrfForwardingFixup(),
+        new AddressFamilyExitFixup()
     ];
 }

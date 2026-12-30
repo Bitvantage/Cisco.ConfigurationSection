@@ -4308,4 +4308,29 @@ public class Tests
 
         Assert.That(patch.Section.ToString(), Is.EqualTo("aaa group server radius A\n no ip vrf forwarding A\naaa group server radius A\n ip vrf forwarding B\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "The commands of the router are not entered in the address family before them")]
+    public void PatchFixupAddressFamily01()
+    {
+        var first = "router bgp 65000\n bgp log-neighbor-changes\n neighbor 10.0.0.1 remote-as 65001\n address-family ipv4\n  neighbor 10.0.0.1 activate\n  neighbor 10.0.0.1 send-community\n exit-address-family\n address-family vpnv4\n  neighbor 10.0.0.1 activate\n exit-address-family\n";
+        var second = "router bgp 65000\n bgp log-neighbor-changes\n address-family ipv4\n exit-address-family\n address-family vpnv4\n exit-address-family\n";
+
+        var patch = PatchWithFixups(first, second);
+
+        Assert.That(patch.ToString(), Is.EqualTo("""
+              router bgp 65000
+               address-family vpnv4
+            <   no neighbor 10.0.0.1 activate
+               address-family ipv4
+            <   no neighbor 10.0.0.1 send-community
+            <   no neighbor 10.0.0.1 activate
+                exit
+            <  no neighbor 10.0.0.1 remote-as 65001
+
+            """));
+        Assert.That(patch.AppliedFixups.Last().ToString(), Is.EqualTo(@"AddressFamilyExitFixup: added \router bgp 65000\address-family ipv4\exit"));
+
+        // a new address family already has a command that leaves it
+        Assert.That(PatchWithFixups("", first).Section.ToString(), Is.EqualTo(first.Replace("\n", Environment.NewLine)));
+    }
 }
