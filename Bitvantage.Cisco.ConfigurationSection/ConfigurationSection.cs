@@ -851,7 +851,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         var childIndex = Parent._children.IndexOf(this);
 
         // create a new node to replace this node
-        var newSection = new ConfigurationSection(this, line, additionalIndention);
+        var newSection = new ConfigurationSection(Parent, line, additionalIndention);
 
         // optionally copy children to the replacement node
         if (keepChildren)

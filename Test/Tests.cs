@@ -1270,8 +1270,8 @@ public class Tests
              Line A.A
               Line A.A.B
             Line B
-              Line X.X
-               Line B.A.A
+             Line X.X
+              Line B.A.A
             Line D
              Line D.A
               Line D.A.A
@@ -1812,5 +1812,23 @@ public class Tests
         Assert.That(configuration.ToString(), Is.EqualTo(text));
         Assert.That(configuration["policy-map PM"]["class B"].AdditionalIndention, Is.EqualTo(0));
         Assert.That(configuration.Contains("policy-map PM", "class B", "shape average 1000"), Is.True);
+    }
+
+    [Test(Description = "A replacement can be used like any other section")]
+    public void Replace03()
+    {
+        var configuration = ConfigurationSection.Parse("interface Gi0/1\n speed 100\ninterface Gi0/2\n speed 100\n");
+
+        var replacement = configuration["interface Gi0/2"].Replace("interface Gi0/3", true);
+
+        Assert.That(replacement.Parent, Is.SameAs(configuration));
+        Assert.That(replacement.Path, Is.EqualTo(@"\interface Gi0/3"));
+        Assert.That(configuration.ToString(), Is.EqualTo("interface Gi0/1\n speed 100\ninterface Gi0/3\n speed 100\n".Replace("\n", Environment.NewLine)));
+
+        replacement.Replace("interface Gi0/4");
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "interface Gi0/1", "interface Gi0/4" }));
+
+        Assert.That(configuration.TryRemove("interface Gi0/4"), Is.True);
+        Assert.That(configuration.Contains("interface Gi0/4"), Is.False);
     }
 }
