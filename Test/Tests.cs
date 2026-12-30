@@ -3526,4 +3526,33 @@ public class Tests
             """));
         Assert.That(ConfigurationSection.Compare(first[0][0], first[0][0]).Patch().Section, Is.Empty);
     }
+
+    [TestCase("ip as-path access-list 1", "deny _65000_", "permit .*")]
+    [TestCase("ip community-list 1", "deny 65000:1", "permit internet")]
+    [TestCase("ip community-list standard TEST", "deny 65000:1", "permit internet")]
+    [TestCase("ip community-list expanded TEST", "deny 65000:.*", "permit .*")]
+    [TestCase("ip extcommunity-list 1", "deny rt 65000:1", "permit rt 65000:2")]
+    public void CompareOrderedList01(string list, string deny, string permit)
+    {
+        var denyFirst = ConfigurationSection.Parse($"{list} {deny}\n{list} {permit}\n{list}0 {permit}\n");
+        var permitFirst = ConfigurationSection.Parse($"{list} {permit}\n{list} {deny}\n{list}0 {permit}\n");
+        var permitOnly = ConfigurationSection.Parse($"{list} {permit}\n{list}0 {permit}\n");
+
+        Assert.That(ConfigurationSection.Compare(denyFirst, denyFirst).Differences().Section, Is.Empty);
+        Assert.That(ConfigurationSection.Compare(denyFirst, permitFirst).Differences().Section, Is.Not.Empty);
+
+        // the permit entry has to be after the new entry
+        Assert.That(ConfigurationSection.Compare(permitOnly, denyFirst).Patch().ToString(), Is.EqualTo($"< no {list} {permit}\n> {list} {deny}\n> {list} {permit}\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [TestCase("ipv6 access-list TEST\n sequence 10 permit ipv6 any any\n sequence 20 deny ipv6 any any\n", "ipv6 access-list TEST\n sequence 20 deny ipv6 any any\n sequence 10 permit ipv6 any any\n")]
+    [TestCase("ip as-path access-list TEST seq 5 permit \"1\"\nip as-path access-list TEST seq 10 deny \"2\"\n", "ip as-path access-list TEST seq 10 deny \"2\"\nip as-path access-list TEST seq 5 permit \"1\"\n")]
+    [TestCase("ip community-list standard TEST seq 10 permit 1:1\nip community-list standard TEST seq 20 deny 2:2\n", "ip community-list standard TEST seq 20 deny 2:2\nip community-list standard TEST seq 10 permit 1:1\n")]
+    public void CompareSequenceNumbers01(string first, string second)
+    {
+        var comparison = ConfigurationSection.Compare(ConfigurationSection.Parse(first), ConfigurationSection.Parse(second));
+
+        Assert.That(comparison.Differences().Section, Is.Empty);
+        Assert.That(comparison.Patch().Section, Is.Empty);
+    }
 }

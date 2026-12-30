@@ -1793,7 +1793,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     /// <summary>
     ///     Compares two configurations.
-    ///     The order of the commands is ignored, except for the entries of access lists and the classes of policy maps, which a device evaluates in order.
+    ///     The order of the commands is ignored, except for the commands that a device evaluates in order, such as the entries of access lists and community lists, and the classes of policy maps.
     ///     Comments are also ignored.
     /// </summary>
     /// <param name="first">The configuration to compare from, such as the current one</param>

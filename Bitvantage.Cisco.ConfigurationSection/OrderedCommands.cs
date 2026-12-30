@@ -21,7 +21,13 @@ namespace Bitvantage.Cisco
         [GeneratedRegex(@"^access-list \d+$")]
         private static partial Regex NumberedAccessListRegex { get; }
 
-        private const string AccessListPrefix = "access-list ";
+        // the entries of these lists are top level commands, which start with the name of the list
+        private static readonly string[] TopLevelListPrefixes = { "access-list ", "ip as-path access-list ", "ip community-list ", "ip extcommunity-list ", "ip large-community-list " };
+
+        // the words that can be before the name of a community list
+        private static readonly string[] CommunityListTypes = { "standard ", "expanded " };
+
+        private static readonly string[] SequenceNumberPrefixes = { "seq ", "sequence " };
 
         /// <summary>
         /// Determines if the children of a command are the text of a certificate, and not commands
@@ -46,23 +52,14 @@ namespace Bitvantage.Cisco
         /// <returns>The name of the group, or null if the order of the command does not matter</returns>
         public static string? GetGroup(ConfigurationSection parent, string command)
         {
-            // the entries of a numbered access list are top level commands
             if (parent.IsRoot)
-            {
-                if (!command.StartsWith(AccessListPrefix, StringComparison.Ordinal))
-                    return null;
-
-                var nameEndIndex = command.IndexOf(' ', AccessListPrefix.Length);
-
-                return nameEndIndex < 0 ? command : command[..nameEndIndex];
-            }
+                return GetTopLevelGroup(command);
 
             // the lines of a certificate are a single value
             if (IsCertificate(parent.Command))
                 return parent.Command;
 
-            // an entry with a sequence number is ordered by the number, and not by where it is in the configuration
-            if (char.IsDigit(command[0]))
+            if (HasSequenceNumber(command))
                 return null;
 
             var parentCommand = parent.Command;
@@ -71,6 +68,40 @@ namespace Bitvantage.Cisco
                     return parentCommand;
 
             return null;
+        }
+
+        /// <summary>
+        /// Gets the start of a top level command that is an entry of a list, up to the name of the list
+        /// </summary>
+        private static string? GetTopLevelGroup(string command)
+        {
+            var prefix = Array.Find(TopLevelListPrefixes, item => command.StartsWith(item, StringComparison.Ordinal));
+
+            if (prefix == null)
+                return null;
+
+            var nameIndex = prefix.Length;
+
+            if (prefix.EndsWith("community-list ", StringComparison.Ordinal))
+                nameIndex += Array.Find(CommunityListTypes, type => command.AsSpan(nameIndex).StartsWith(type))?.Length ?? 0;
+
+            var nameEndIndex = command.IndexOf(' ', nameIndex);
+
+            // a command without anything after the name is not an entry
+            return nameEndIndex < 0 || HasSequenceNumber(command.AsSpan(nameEndIndex + 1)) ? null : command[..nameEndIndex];
+        }
+
+        /// <summary>
+        /// An entry with a sequence number is ordered by the number, and not by where it is in the configuration.
+        /// The number can be after a keyword, such as 'sequence 10' in an IPv6 access list.
+        /// </summary>
+        private static bool HasSequenceNumber(ReadOnlySpan<char> entry)
+        {
+            foreach (var prefix in SequenceNumberPrefixes)
+                if (entry.StartsWith(prefix))
+                    return true;
+
+            return char.IsDigit(entry[0]);
         }
     }
 }
