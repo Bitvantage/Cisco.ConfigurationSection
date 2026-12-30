@@ -2440,4 +2440,48 @@ public class Tests
 
         Assert.That(debugHelper.GetValue(ConfigurationSection.Parse(text)), Is.EqualTo(expected));
     }
+
+    [Test(Description = "Comments are kept unless they are removed by an option")]
+    public void RemoveComments01()
+    {
+        var text = """
+            ! Last configuration change at 01:15:54 UTC Thu Jun 13 2024 by admin
+            interface Ethernet1/1
+             ! uplink
+             switchport
+            # another comment
+            banner motd ^
+            ! not a comment
+            # not a comment
+            ^
+            !
+            end
+
+            """;
+
+        Assert.That(ConfigurationSection.Parse(text).ToString(), Is.EqualTo(text));
+        Assert.That(ConfigurationSection.Parse(text).Descendants().Count(item => item.IsComment), Is.EqualTo(4));
+
+        var configuration = ConfigurationSection.Parse(text, new ConfigurationOptions { RemoveComments = true });
+
+        Assert.That(configuration.ToString(), Is.EqualTo("""
+            interface Ethernet1/1
+             switchport
+            banner motd ^
+            ! not a comment
+            # not a comment
+            ^
+            end
+
+            """));
+    }
+
+    [Test(Description = "Comments are not differences, no matter how they start")]
+    public void CompareComments01()
+    {
+        var first = ConfigurationSection.Parse("! one\n# two\nvlan 10\n");
+        var second = ConfigurationSection.Parse("# three\nvlan 10\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Differences().Section, Is.Empty);
+    }
 }

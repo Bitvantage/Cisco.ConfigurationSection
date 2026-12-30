@@ -1,5 +1,4 @@
 # TODO
-* Option to remove or perhaps not remove '!' and '#' from the configuration section. Perhaps an options class or some sort of parse flags
 * When removing a node, return the node's parent
 * Make exceptions serializable
 * Have some sort of specialized segment type that can hold commands with values like ranges and passwords

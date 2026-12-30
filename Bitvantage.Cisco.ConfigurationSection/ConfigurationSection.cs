@@ -134,6 +134,16 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     True if this is a line that a device ignores, which starts with ! or #
+    /// </summary>
+    public bool IsComment => StartsWithCommentCharacter(Line);
+
+    private static bool StartsWithCommentCharacter(ReadOnlySpan<char> line)
+    {
+        return line.StartsWith('!') || line.StartsWith('#');
+    }
+
+    /// <summary>
     ///     True if this is the section that holds the top level commands. A command that was removed from its parent is not a root.
     /// </summary>
     public bool IsRoot => Line == null;
@@ -818,7 +828,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     public static ConfigurationSection Parse(string configuration)
     {
+        return Parse(configuration, new ConfigurationOptions());
+    }
+
+    public static ConfigurationSection Parse(string configuration, ConfigurationOptions options)
+    {
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(options);
 
         var root = new ConfigurationSection();
 
@@ -849,6 +865,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 if (HeaderRegex.IsMatch(line.Command))
                     continue;
             }
+
+            if (options.RemoveComments && StartsWithCommentCharacter(line.Command))
+                continue;
 
             // the parent is the closest open section that is indented less than this line
             var indentionLevel = line.Indention.Length;
@@ -1332,7 +1351,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         // the children that are not comments
         static IEnumerable<ConfigurationSection> GetCommands(ConfigurationSection section)
         {
-            return section._children.Where(item => !item.Command.StartsWith('!'));
+            return section._children.Where(item => !item.IsComment);
         }
 
         static IEnumerable<LinkedListNode<ConfigurationSection>> GetNodes(LinkedList<ConfigurationSection> sections)
