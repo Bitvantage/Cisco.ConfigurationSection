@@ -2484,4 +2484,15 @@ public class Tests
 
         Assert.That(ConfigurationSection.Compare(first, second).Differences().Section, Is.Empty);
     }
+
+    [Test(Description = "Removing a section returns its parent, so that calls can be chained")]
+    public void Remove03()
+    {
+        var configuration = ConfigurationSection.Parse("interface Ethernet1/1\n speed 100\n duplex full\n mtu 9216\n shutdown\n");
+        var section = configuration["interface Ethernet1/1"];
+
+        Assert.That(section["speed 100"].RemoveSelf(), Is.SameAs(section));
+        Assert.That(section.Remove("duplex full").Remove(section["mtu 9216"]), Is.SameAs(section));
+        Assert.That(section.Children().Select(item => item.Command), Is.EqualTo(new[] { "shutdown" }));
+    }
 }

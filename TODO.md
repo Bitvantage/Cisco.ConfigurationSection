@@ -1,5 +1,4 @@
 # TODO
-* When removing a node, return the node's parent
 * Make exceptions serializable
 * Have some sort of specialized segment type that can hold commands with values like ranges and passwords
     * Would require a section factory

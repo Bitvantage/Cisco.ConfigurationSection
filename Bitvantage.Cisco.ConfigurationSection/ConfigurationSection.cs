@@ -963,24 +963,33 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         return Parent._children[index - 1];
     }
 
-    public void Remove(ConfigurationSection section)
+    /// <returns>This section, which is the parent of the section that was removed</returns>
+    public ConfigurationSection Remove(ConfigurationSection section)
     {
         if (!TryRemove(section))
             throw new KeyNotFoundException();
+
+        return this;
     }
 
-    public void Remove(string command)
+    /// <returns>This section, which is the parent of the sections that were removed</returns>
+    public ConfigurationSection Remove(string command)
     {
         if (!TryRemove(command))
             throw new KeyNotFoundException();
+
+        return this;
     }
 
-    public void RemoveSelf()
+    /// <returns>The section that was the parent of this section</returns>
+    public ConfigurationSection RemoveSelf()
     {
-        if (Parent == null)
-            throw new InvalidOperationException("A section without a parent cannot be removed");
+        // keep the parent, it is cleared when this section is removed
+        var parent = Parent ?? throw new InvalidOperationException("A section without a parent cannot be removed");
 
-        Parent.TryRemove(this);
+        parent.TryRemove(this);
+
+        return parent;
     }
 
     /// <summary>
