@@ -64,10 +64,10 @@ internal class FixupState
         while (_shiftedBlocks.TryPeek(out var shiftedBlock) && indentionLevel <= shiftedBlock.IndentionLevel)
             _shiftedBlocks.Pop();
 
-        var currentShift = _shiftedBlocks.TryPeek(out var currentBlock) ? currentBlock.Shift : 0;
-        var shiftedIndentionLevel = indentionLevel + currentShift;
+        var shiftedIndentionLevel = indentionLevel + GetShift(indentionLevel);
+        var sourceIndentionLevel = Lines[LineIndex].IndentionLevel;
 
-        var context = new LineContext(this, openSections, ConfigurationSection.FindParentIndex(openSections, shiftedIndentionLevel, command), shiftedIndentionLevel, Lines[LineIndex].IndentionLevel + currentShift, command);
+        var context = new LineContext(this, openSections, ConfigurationSection.FindParentIndex(openSections, shiftedIndentionLevel, command), shiftedIndentionLevel, indentionLevel, sourceIndentionLevel + GetShift(sourceIndentionLevel), command);
 
         foreach (var fixup in Options.Fixups)
         {
@@ -79,16 +79,24 @@ internal class FixupState
         }
 
         if (context.RemovesChildren)
-            _removedIndentionLevel = context.BlockIndentionLevel - currentShift;
+            _removedIndentionLevel = context.BlockIndentionLevel;
 
-        // a block also ends when a line in it is moved out of it
-        while (_shiftedBlocks.TryPeek(out var openBlock) && context.IndentionLevel <= openBlock.ShiftedIndentionLevel)
+        // a block also ends when a line in it is moved out of it, or when a comment that is not in it is changed to a command
+        while (_shiftedBlocks.TryPeek(out var openBlock) && (context.IndentionLevel <= openBlock.ShiftedIndentionLevel || context.BlockIndentionLevel <= openBlock.IndentionLevel))
             _shiftedBlocks.Pop();
 
-        if (context.ChildShift != 0)
-            _shiftedBlocks.Push(new ShiftedBlock(context.BlockIndentionLevel - currentShift, context.IndentionLevel, currentShift + context.ChildShift));
+        if (context.ChildShift is { } childShift)
+            _shiftedBlocks.Push(new ShiftedBlock(context.BlockIndentionLevel, context.IndentionLevel, childShift));
 
         return context;
+    }
+
+    /// <summary>
+    ///     Gets the number of characters that a line is moved by, which depends on the innermost block that the line is in
+    /// </summary>
+    private int GetShift(int indentionLevel)
+    {
+        return _shiftedBlocks.FirstOrDefault(block => block.IndentionLevel < indentionLevel).Shift;
     }
 
     /// <summary>

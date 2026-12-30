@@ -3754,4 +3754,20 @@ public class Tests
 
         Assert.That(configuration.ToString(), Is.EqualTo("interface A\n mtu 9216\n ! note\nvlan 10\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "A comment without any indention is not part of the block around it")]
+    public void FixupUncomment20()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "class A")
+                line.MoveUnder(line.FindOpen("policy-map TEST")!, withChildren: true);
+            else if (line.Command == "! interface A")
+                line.Replace("interface A");
+        });
+
+        var configuration = ParseWithFixups("policy-map TEST\n description test\n    note\n     class A\n      police\n! interface A\n      shutdown\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("policy-map TEST\n description test\n    note\n class A\n  police\ninterface A\n      shutdown\n".Replace("\n", Environment.NewLine)));
+    }
 }

@@ -16,9 +16,9 @@ public class LineContext
     private readonly FixupState _state;
 
     /// <summary>
-    ///     The indent level that the device wrote the line at. It is different from the level that a comment is parsed with.
+    ///     The indent level that this line is parsed with if it is a comment that is changed to a command, which can be different from the level of the comment
     /// </summary>
-    private readonly int _sourceIndentionLevel;
+    private readonly int _uncommentedIndentionLevel;
 
     /// <summary>
     ///     The sections that the line can belong to, starting with the root
@@ -41,14 +41,14 @@ public class LineContext
     internal int IndentionLevel { get; private set; }
 
     /// <summary>
-    ///     The indent level that the line has before it is moved, which the lines below it are indented more than
+    ///     The indent level that the line has in the text. The lines below it are the ones that are indented more.
     /// </summary>
     internal int BlockIndentionLevel { get; private set; }
 
     /// <summary>
-    ///     The number of characters that the lines below this one are moved by
+    ///     The number of characters that the lines below this one are moved by, or null if only this line is moved
     /// </summary>
-    internal int ChildShift { get; private set; }
+    internal int? ChildShift { get; private set; }
 
     internal bool IsMoved { get; private set; }
 
@@ -112,14 +112,14 @@ public class LineContext
     /// </summary>
     public IEnumerable<ConfigurationSection> OpenSections => _openSections.Skip(1).Select(openSection => openSection.Section);
 
-    internal LineContext(FixupState state, List<OpenSection> openSections, int parentIndex, int indentionLevel, int sourceIndentionLevel, string command)
+    internal LineContext(FixupState state, List<OpenSection> openSections, int parentIndex, int indentionLevel, int blockIndentionLevel, int uncommentedIndentionLevel, string command)
     {
         _state = state;
-        _sourceIndentionLevel = sourceIndentionLevel;
+        _uncommentedIndentionLevel = uncommentedIndentionLevel;
         _openSections = openSections;
         ParentIndex = parentIndex;
         IndentionLevel = indentionLevel;
-        BlockIndentionLevel = indentionLevel;
+        BlockIndentionLevel = blockIndentionLevel;
         Command = command;
     }
 
@@ -152,7 +152,7 @@ public class LineContext
         if (newParentIndex == ParentIndex)
         {
             // an earlier fixup can have moved the line without its children
-            if (withChildren)
+            if (withChildren && IsMoved)
                 ChildShift = IndentionLevel - BlockIndentionLevel;
 
             return;
@@ -162,7 +162,7 @@ public class LineContext
         var newIndentionLevel = parent.IsRoot ? _openSections[1].IndentionLevel : _openSections[newParentIndex].IndentionLevel + _state.GetChildIndention(parent).Length;
 
         // more than one fixup can move the line, and the children have to end up below its last position
-        if (withChildren || ChildShift != 0)
+        if (withChildren || ChildShift != null)
             ChildShift = newIndentionLevel - BlockIndentionLevel;
 
         ParentIndex = newParentIndex;
@@ -194,8 +194,8 @@ public class LineContext
         // the indention of a command decides which section it belongs to, and the indention of a comment does not
         if (isComment && !IsMoved && !ConfigurationSection.StartsWithCommentCharacter(command))
         {
-            IndentionLevel = _sourceIndentionLevel;
-            BlockIndentionLevel = _sourceIndentionLevel;
+            IndentionLevel = _uncommentedIndentionLevel;
+            BlockIndentionLevel = Source.IndentionLevel;
             ParentIndex = ConfigurationSection.FindParentIndex(_openSections, IndentionLevel, command);
         }
 
