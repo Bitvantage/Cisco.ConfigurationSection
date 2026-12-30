@@ -292,6 +292,10 @@ The new banners in a patch never use ^C as the delimiter, so the patch can be pa
 
 Removing a command can also remove other commands on the device. For example, no neighbor 10.0.0.1 remote-as 65001 removes every command of that neighbor. A patch fixup adds the lost commands again, and the built-in fixups cover the most common cases. The configure replace command of IOS solves this problem by making more than one pass. Read the configuration from the device after a patch is applied, and compare it again until the patch is empty.
 
+A device asks a question before it removes some of the commands. Examples are no username, no crypto pki trustpoint, and the removal of a certificate. The device reads the next line of a pasted patch as the answer. Send the patch one line at a time and answer the questions, or remove these commands by hand.
+
+Some changes also need time. A device removes the route distinguisher of a VRF in the background, which can take more than a minute. The device does not accept the new one until then, so wait before the next pass.
+
 Always review a patch before applying it. The device does not have the removed commands until the patch adds them again, and an access list is incomplete during that time.
 
 ### Changing How a Patch Handles a Command
@@ -299,14 +303,15 @@ Some commands do not work like most others when they are removed or added. A pat
 
 | Fixup | Description |
 | --- | --- |
-| CertificateFixup | Removes a certificate or a public key and adds it again when its text changes |
+| CertificateFixup | Removes a certificate, a public key, or an HTTP request and adds it again when its text changes |
 | SectionEndFixup | Does not remove commands such as exit-address-family, since they cannot be negated |
 | IpAddressFixup | Removes the secondary addresses of an interface before the primary address, and does not remove no ip address |
 | BannerFixup | Removes a banner without its text, and adds a banner with a delimiter that can be typed |
 | NumberedAccessListFixup | Adds every entry of a numbered access list again after an entry is removed |
 | AllowedVlanFixup | Replaces the whole VLAN list of a trunk, since a device allows every VLAN when a part of the list is removed |
-| BgpNeighborFixup | Adds the commands of a BGP neighbor again after its remote-as or peer-group command is removed |
+| BgpNeighborFixup | Adds the commands of a BGP neighbor or the members of a peer group again after a remote-as or peer-group command is removed |
 | VrfForwardingFixup | Adds the addresses and other layer 3 commands of an interface again after its VRF changes |
+| IpSlaFixup | Removes an IP SLA operation and adds it again with its schedule, since a scheduled operation cannot be changed |
 | AddressFamilyExitFixup | Leaves an address family before the next command of the router |
 
 The Fixups option of the Patch() method replaces the list. The following example leaves out one of the built-in fixups and adds a custom one.
@@ -326,8 +331,10 @@ The fixups are used in order, and each fixup sees the changes of the ones before
 ### Adding Lost Commands Again
 The DependentLinesFixup class handles a command that takes other commands with it, and only needs two regular expressions. The first one matches the command, and the second one matches the commands that depend on it. A name in braces stands for the text of the group with that name in the first expression.
 ```csharp
-new DependentLinesFixup(@"^ip sla (?<operation>\d+)$", "^ip sla schedule {operation} ")
+new DependentLinesFixup(@"^neighbor (?<neighbor>\S+) remote-as ", "^neighbor {neighbor} ")
 ```
+
+This example is a simplified version of the built-in BgpNeighborFixup.
 
 The dependent commands can be in the same node as the command, or in the nodes below it such as an address family. Set the IncludeAdded property to true when the device also removes the commands after the first command is added.
 
@@ -366,9 +373,9 @@ The RemovedCommand and AddedCommand classes have the following properties and me
 | Restore() | Adds another node again, because the device loses it |
 | Recreate() | Removes another node and adds it again, because the device cannot change it |
 
-An IP SLA operation cannot be changed after it is scheduled. This fixup removes the whole operation and adds it again when one of its commands changes.
+An IP SLA operation cannot be changed after it is scheduled. The following fixup removes the whole operation and adds it again when one of its commands changes. It is a simplified version of the built-in IpSlaFixup, which also adds the schedule again.
 ```csharp
-public class IpSlaFixup : PatchFixup
+public class ScheduledOperationFixup : PatchFixup
 {
     public override void OnRemove(RemovedCommand removed)
     {
@@ -392,13 +399,12 @@ public class IpSlaFixup : PatchFixup
 }
 ```
 
-The device removes the schedule together with the operation. The patch is complete when the list also has the DependentLinesFixup from the previous section.
+The patch then has the following commands.
 ```
 no ip sla 1
 ip sla 1
  icmp-echo 10.0.0.1
  frequency 20
-ip sla schedule 1 life forever start-time now
 ```
 
 ### Checking What Was Changed in a Patch
