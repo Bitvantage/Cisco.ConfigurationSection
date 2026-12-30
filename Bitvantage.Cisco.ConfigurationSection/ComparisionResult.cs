@@ -12,9 +12,15 @@ namespace Bitvantage.Cisco
     /// </summary>
     public class ComparisionResult
     {
-        internal ComparisionResult(ComparisionContext merged)
+        /// <summary>
+        /// The section that was compared, which can be any section and not only a root
+        /// </summary>
+        private readonly ConfigurationSection _comparedSection;
+
+        internal ComparisionResult(ComparisionContext merged, ConfigurationSection comparedSection)
         {
             Merged = merged;
+            _comparedSection = comparedSection;
         }
 
         /// <summary>
@@ -86,7 +92,7 @@ namespace Bitvantage.Cisco
                     continue;
 
                 // removing one entry removes all of them
-                var group = OrderedCommands.GetGroup(section.Parent!, section.Command);
+                var group = OrderedCommands.GetGroup(GetSourceParent(section), section.Command);
                 if (group != null && OrderedCommands.IsRemovedAsGroup(group))
                 {
                     if (!removedGroups.Add(group))
@@ -145,6 +151,15 @@ namespace Bitvantage.Cisco
         }
 
         /// <summary>
+        /// Gets the parent that a merged section has in its own configuration.
+        /// The root of the merged configuration stands for the section that was compared, such as an access list.
+        /// </summary>
+        private ConfigurationSection GetSourceParent(ConfigurationSection section)
+        {
+            return section.Parent == Merged.Section ? _comparedSection : section.Parent!;
+        }
+
+        /// <summary>
         /// Finds the sections that are in both, but have to be removed and added again to end up in the right order
         /// </summary>
         private HashSet<ConfigurationSection> FindSectionsToMove()
@@ -154,17 +169,23 @@ namespace Bitvantage.Cisco
             var orderedGroups = Merged
                 .Section
                 .Descendants()
-                .Select(section => (Section: section, Group: OrderedCommands.GetGroup(section.Parent!, section.Command)))
+                .Select(section => (Section: section, Group: OrderedCommands.GetGroup(GetSourceParent(section), section.Command)))
                 .Where(item => item.Group != null)
                 .GroupBy(item => (item.Section.Parent, item.Group), item => item.Section);
 
             foreach (var orderedGroup in orderedGroups)
             {
                 // a certificate cannot be changed, so it has to be removed and added again
-                if (OrderedCommands.IsCertificate(orderedGroup.Key.Parent!.Command))
+                if (OrderedCommands.IsCertificate(orderedGroup.Key.Group!))
                 {
-                    if (Merged.SectionMatch.GetValueOrDefault(orderedGroup.Key.Parent) == SectionMembership.Both && orderedGroup.Any(section => Merged.SectionMatch[section] != SectionMembership.Both))
-                        sectionsToMove.Add(orderedGroup.Key.Parent);
+                    if (orderedGroup.All(section => Merged.SectionMatch[section] == SectionMembership.Both))
+                        continue;
+
+                    // when two certificates are compared directly, the patch only has the text
+                    if (orderedGroup.Key.Parent == Merged.Section)
+                        sectionsToMove.UnionWith(orderedGroup.Where(section => Merged.SectionMatch[section] != SectionMembership.First));
+                    else if (Merged.SectionMatch[orderedGroup.Key.Parent!] == SectionMembership.Both)
+                        sectionsToMove.Add(orderedGroup.Key.Parent!);
 
                     continue;
                 }
@@ -194,13 +215,14 @@ namespace Bitvantage.Cisco
         private string? GetRemovalCommand(ConfigurationSection section, Dictionary<ConfigurationSection, HashSet<string>> newCommandPrefixes)
         {
             var command = section.Command;
+            var sourceParent = GetSourceParent(section);
 
             // the text of a certificate is removed together with the certificate
-            if (OrderedCommands.IsCertificate(section.Parent!.Command))
+            if (OrderedCommands.IsCertificate(sourceParent.Command))
                 return null;
 
             // a banner is removed without its text
-            if (TextCommands.GetName(command, section.Parent.IsRoot) is { } textCommandName)
+            if (TextCommands.GetName(command, sourceParent.IsRoot) is { } textCommandName)
                 return $"no {textCommandName}";
 
             // these mark the end of the configuration, a certificate, or a section such as an address family, and cannot be negated

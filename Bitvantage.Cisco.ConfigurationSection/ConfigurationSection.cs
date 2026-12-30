@@ -1895,7 +1895,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             parent.Destination._children.AddRange(destinationSections);
         }
 
-        return new ComparisionResult(new ComparisionContext(mergedSection, memberships));
+        return new ComparisionResult(new ComparisionContext(mergedSection, memberships), first);
 
         // the children that are not comments
         static IEnumerable<ConfigurationSection> GetCommands(ConfigurationSection section)

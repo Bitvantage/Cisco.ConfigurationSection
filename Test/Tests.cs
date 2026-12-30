@@ -3497,4 +3497,33 @@ public class Tests
 
         Assert.That((await explorer.ExploreAsync("interface GigabitEthernet")).GetCommands(), Is.EqualTo(new[] { "interface GigabitEthernet <0-9> ..." }));
     }
+
+    [Test(Description = "The entries of an access list are in the right order when the access lists are compared directly")]
+    public void ComparePatchDirect01()
+    {
+        var first = ConfigurationSection.Parse("ip access-list extended TEST\n permit ip host 1.1.1.1 any\n deny ip any any\n");
+        var second = ConfigurationSection.Parse("ip access-list extended TEST\n permit ip host 1.1.1.1 any\n permit ip host 2.2.2.2 any\n deny ip any any\n");
+
+        Assert.That(ConfigurationSection.Compare(first[0], second[0]).Patch().ToString(), Is.EqualTo("""
+            < no deny ip any any
+            > permit ip host 2.2.2.2 any
+            > deny ip any any
+
+            """));
+    }
+
+    [Test]
+    public void ComparePatchDirect02()
+    {
+        var first = ConfigurationSection.Parse("crypto pki certificate chain TEST\n certificate 01\n  30820001 AAAA0001\n  30820002 AAAA0002\n  \tquit\n");
+        var second = ConfigurationSection.Parse("crypto pki certificate chain TEST\n certificate 01\n  30820001 AAAA0001\n  30820003 AAAA0003\n  \tquit\n");
+
+        Assert.That(ConfigurationSection.Compare(first[0][0], second[0][0]).Patch().ToString(), Is.EqualTo("""
+            > 30820001 AAAA0001
+            > 30820003 AAAA0003
+            > quit
+
+            """));
+        Assert.That(ConfigurationSection.Compare(first[0][0], first[0][0]).Patch().Section, Is.Empty);
+    }
 }
