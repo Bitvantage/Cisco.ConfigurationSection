@@ -1749,4 +1749,12 @@ public class Tests
 
         Assert.That(configuration.Descendants().Select(item => item.Line), Is.EqualTo(new[] { "interface Gi0/1", "shutdown", "end" }));
     }
+
+    [Test(Description = "show running-config prints a blank line between the header lines")]
+    public void ParseHeader01()
+    {
+        var configuration = ConfigurationSection.Parse("Building configuration...\n\nCurrent configuration : 6958 bytes\n!\nversion 15.2\n");
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "!", "version 15.2" }));
+    }
 }

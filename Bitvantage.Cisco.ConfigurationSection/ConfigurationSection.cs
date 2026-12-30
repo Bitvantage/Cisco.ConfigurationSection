@@ -682,7 +682,8 @@ public class ConfigurationSection : IList<ConfigurationSection>
             line = lineMatch.Groups["line"].Value;
             currentIndentionLevel = lineMatch.Groups["whiteSpaces"].Value.Length;
 
-            if (configState == ConfigState.Start && string.IsNullOrWhiteSpace(line))
+            // blank lines can appear before, between, and after the header lines
+            if (configState is ConfigState.Start or ConfigState.BuildingConfig && string.IsNullOrWhiteSpace(line))
             {
                 goto readNextLine;
             }
