@@ -1,5 +1,4 @@
 # TODO
-* Make exceptions serializable
 * Have some sort of collection of fixups that the user can add stuff to. Call them all on Parse and ToString
 * Might be useful to have packages of fixups and somehow bundle them so that the user could specify their platform and code and have them installed automatically
 * Would be great to somehow extract the command syntax automatically by just fuzzing the parser
