@@ -3637,4 +3637,26 @@ public class Tests
         Assert.That(configuration.AppliedFixups, Has.Count.EqualTo(changeCount));
         Assert.That(lineCount, Is.EqualTo(withChildren ? 5 : 11));
     }
+
+    [TestCase(true, true)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public void FixupMoveTwice01(bool isFirstWithChildren, bool isSecondWithChildren)
+    {
+        var first = new TestFixup(line =>
+        {
+            if (line.Command == "class A")
+                line.MoveUnder(line.FindOpen("b")!, isFirstWithChildren);
+        });
+
+        var second = new TestFixup(line =>
+        {
+            if (line.Command == "class A")
+                line.MoveUnder(line.FindOpen("a")!, isSecondWithChildren);
+        });
+
+        var configuration = ParseWithFixups("a\n b\n  c\nclass A\n police\n  drop\nvlan 10\n name test\n", first, second);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("a\n b\n  c\n class A\n  police\n   drop\nvlan 10\n name test\n".Replace("\n", Environment.NewLine)));
+    }
 }

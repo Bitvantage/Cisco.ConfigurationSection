@@ -41,6 +41,11 @@ public class LineContext
     internal int IndentionLevel { get; private set; }
 
     /// <summary>
+    ///     The indent level that the line has before it is moved, which the lines below it are indented more than
+    /// </summary>
+    internal int BlockIndentionLevel { get; private set; }
+
+    /// <summary>
     ///     The number of characters that the lines below this one are moved by
     /// </summary>
     internal int ChildShift { get; private set; }
@@ -114,6 +119,7 @@ public class LineContext
         _openSections = openSections;
         ParentIndex = parentIndex;
         IndentionLevel = indentionLevel;
+        BlockIndentionLevel = indentionLevel;
         Command = command;
     }
 
@@ -144,13 +150,20 @@ public class LineContext
             throw new InvalidOperationException("A line can only be moved under the previous section, or one of its ancestors");
 
         if (newParentIndex == ParentIndex)
+        {
+            // an earlier fixup can have moved the line without its children
+            if (withChildren)
+                ChildShift = IndentionLevel - BlockIndentionLevel;
+
             return;
+        }
 
         // the top level commands are usually not indented, but the whole configuration can be
         var newIndentionLevel = parent.IsRoot ? _openSections[1].IndentionLevel : _openSections[newParentIndex].IndentionLevel + _state.GetChildIndention(parent).Length;
 
-        if (withChildren)
-            ChildShift += newIndentionLevel - IndentionLevel;
+        // more than one fixup can move the line, and the children have to end up below its last position
+        if (withChildren || ChildShift != 0)
+            ChildShift = newIndentionLevel - BlockIndentionLevel;
 
         ParentIndex = newParentIndex;
         IndentionLevel = newIndentionLevel;
@@ -181,6 +194,7 @@ public class LineContext
         if (isComment && !IsMoved && !ConfigurationSection.StartsWithCommentCharacter(command))
         {
             IndentionLevel = _sourceIndentionLevel;
+            BlockIndentionLevel = _sourceIndentionLevel;
             ParentIndex = ConfigurationSection.FindParentIndex(_openSections, IndentionLevel, command);
         }
 

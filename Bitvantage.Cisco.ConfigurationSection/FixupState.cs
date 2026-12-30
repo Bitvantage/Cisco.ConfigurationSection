@@ -79,14 +79,14 @@ internal class FixupState
         }
 
         if (context.RemovesChildren)
-            _removedIndentionLevel = indentionLevel;
+            _removedIndentionLevel = context.BlockIndentionLevel - currentShift;
 
         // a block also ends when a line in it is moved out of it
         while (_shiftedBlocks.TryPeek(out var openBlock) && context.IndentionLevel <= openBlock.ShiftedIndentionLevel)
             _shiftedBlocks.Pop();
 
         if (context.ChildShift != 0)
-            _shiftedBlocks.Push(new ShiftedBlock(indentionLevel, context.IndentionLevel, currentShift + context.ChildShift));
+            _shiftedBlocks.Push(new ShiftedBlock(context.BlockIndentionLevel - currentShift, context.IndentionLevel, currentShift + context.ChildShift));
 
         return context;
     }
