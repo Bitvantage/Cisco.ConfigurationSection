@@ -22,3 +22,6 @@
     * Use an extension property for the comment filter that is repeated four times in Compare()
     * Return Line directly from Command when it is a single line, which currently creates a StringReader on every access
     * Replace the compiled LineRegex with a hand written line scanner
+* Add XML comments to the public types and members
+* Add code comments where the intent is not obvious
+* Ensure variable and method names are descriptive
