@@ -33,7 +33,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     private static readonly Regex BannerRegex = new(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
     private readonly List<ConfigurationSection> _children = new();
 
-    public int AdditionalIndention { get; }
+    public int AdditionalIndention { get; private set; }
 
     public ConfigurationSection BaseCommand
     {
@@ -223,29 +223,52 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public void Add(ConfigurationSection section)
     {
-        var sectionClone = section.Clone(this);
-
-        if (Parent == null && _children.Count > 0 && _children.Last().Line == "end")
-            _children.InsertRange(_children.Count - 1, sectionClone);
-        else
-            _children.AddRange(sectionClone);
+        InsertClones(GetAppendIndex(), section.Clone(this));
     }
 
     public ConfigurationSection Add(string line)
     {
-        return Add(line, 0);
+        return Add(line, GetSiblingIndention(GetAppendIndex()));
     }
 
     public ConfigurationSection Add(string line, int additionalIndention)
     {
-        var newSection = new ConfigurationSection(this, line, additionalIndention);
+        return Insert(GetAppendIndex(), line, additionalIndention);
+    }
 
-        if (Parent == null && _children.Count > 0 && _children.Last().Line == "end")
-            _children.Insert(_children.Count - 1, newSection);
-        else
-            _children.Add(newSection);
+    /// <summary>
+    ///     The index where new children are added, which is before the end command if there is one
+    /// </summary>
+    private int GetAppendIndex()
+    {
+        return Parent == null && _children.Count > 0 && _children.Last().Line == "end" ? _children.Count - 1 : _children.Count;
+    }
 
-        return newSection;
+    /// <summary>
+    ///     The additional indention a new child needs to line up with the children around it.
+    ///     A child that is not lined up is parsed as the child of its sibling, or its siblings are parsed as its children.
+    /// </summary>
+    private int GetSiblingIndention(int index)
+    {
+        if (Parent == null || _children.Count == 0)
+            return 0;
+
+        return _children[index > 0 ? index - 1 : 0].AdditionalIndention;
+    }
+
+    private void InsertClones(int index, List<ConfigurationSection> sectionClones)
+    {
+        var hasSiblings = Parent == null || _children.Count > 0;
+        var indention = hasSiblings ? GetSiblingIndention(index) : int.MaxValue;
+
+        foreach (var sectionClone in sectionClones)
+        {
+            // without existing children to line up with, a section only has to be indented no more than the section before it
+            indention = hasSiblings ? indention : Math.Min(indention, sectionClone.AdditionalIndention);
+            sectionClone.AdditionalIndention = indention;
+        }
+
+        _children.InsertRange(index, sectionClones);
     }
 
     public ConfigurationSection AddAfterSelf(string line)
@@ -253,7 +276,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        return AddAfterSelf(line, 0);
+        return Parent.Insert(Parent._children.IndexOf(this) + 1, line);
     }
 
     public ConfigurationSection AddAfterSelf(string line, int additionalIndention)
@@ -280,7 +303,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        return AddBeforeSelf(line, 0);
+        return Parent.Insert(Parent._children.IndexOf(this), line);
     }
 
     public ConfigurationSection AddBeforeSelf(string line, int additionalIndention)
@@ -309,7 +332,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection AddFirst(string line)
     {
-        return AddFirst(line, 0);
+        return Insert(0, line);
     }
 
     public void AddFirst(ConfigurationSection section)
@@ -324,10 +347,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
             .SelectMany(section => section.Clone(this))
             .ToList();
 
-        if (Parent == null && _children.Count > 0 && _children.Last().Line == "end")
-            _children.InsertRange(_children.Count - 1, sectionClones);
-        else
-            _children.AddRange(sectionClones);
+        InsertClones(GetAppendIndex(), sectionClones);
     }
 
     public IEnumerable<ConfigurationSection> Ancestors()
@@ -533,7 +553,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection GetOrAdd(string line)
     {
-        return GetOrAdd(line, 0);
+        return GetOrAdd(line, GetSiblingIndention(GetAppendIndex()));
     }
 
     public ConfigurationSection GetOrAdd(string line, int additionalIndentation)
@@ -559,13 +579,12 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Insert(int index, string line)
     {
-        return Insert(index, line, 0);
+        return Insert(index, line, GetSiblingIndention(index));
     }
 
     public void Insert(int index, ConfigurationSection section)
     {
-        var sectionClone = section.Clone(this);
-        _children.InsertRange(index, sectionClone);
+        InsertClones(index, section.Clone(this));
     }
 
     /// <summary>
@@ -821,22 +840,21 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Replace(ConfigurationSection section)
     {
-        var childIndex = Parent._children.IndexOf(this);
+        // insert the new section first, so that it lines up with this one
+        Parent.Insert(Parent._children.IndexOf(this), section);
         RemoveSelf();
-
-        Parent.Insert(childIndex, section);
 
         return section;
     }
 
     public ConfigurationSection Replace(string line)
     {
-        return Replace(line, 0, false);
+        return Replace(line, AdditionalIndention, false);
     }
 
     public ConfigurationSection Replace(string line, bool keepChildren)
     {
-        return Replace(line, 0, keepChildren);
+        return Replace(line, AdditionalIndention, keepChildren);
     }
 
     public ConfigurationSection Replace(string line, int additionalIndention)

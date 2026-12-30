@@ -1856,4 +1856,48 @@ public class Tests
 
         Assert.That(configuration.ToString(), Is.EqualTo("a\nb\n b.1\n b.1\na\nb\n b.1\n b.1\nend\n".Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase("  ")]
+    [TestCase("    ")]
+    public void AddIndention01(string indention)
+    {
+        var text = $"interface Ethernet1/1\n{indention}switchport\n{indention}no shutdown\nvlan 10\n";
+
+        var edits = new Dictionary<string, Action<ConfigurationSection>>
+        {
+            ["Add"] = section => section.Add("new"),
+            ["AddSection"] = section => section.Add(ConfigurationSection.Parse("new\n")),
+            ["AddFirst"] = section => section.AddFirst("new"),
+            ["AddRange"] = section => section.AddRange(ConfigurationSection.Parse("new\n").Children()),
+            ["AddAfterSelf"] = section => section["switchport"].AddAfterSelf("new"),
+            ["AddBeforeSelf"] = section => section["switchport"].AddBeforeSelf("new"),
+            ["GetOrAdd"] = section => section.GetOrAdd("new"),
+            ["Insert"] = section => section.Insert(1, "new"),
+            ["Replace"] = section => section["switchport"].Replace("new"),
+            ["ReplaceSection"] = section => section["switchport"].Replace(ConfigurationSection.Parse("new\n"))
+        };
+
+        foreach (var (name, edit) in edits)
+        {
+            var configuration = ConfigurationSection.Parse(text);
+            edit(configuration["interface Ethernet1/1"]);
+
+            var output = configuration.ToString();
+            Assert.That(output, Does.Contain($"{Environment.NewLine}{indention}new{Environment.NewLine}"), name);
+
+            var parsedOutput = ConfigurationSection.Parse(output);
+            Assert.That(parsedOutput.Descendants().Select(item => item.Path), Is.EqualTo(configuration.Descendants().Select(item => item.Path)), name);
+        }
+    }
+
+    [Test(Description = "The indentation of the source does not matter when moving sections to another configuration")]
+    public void AddIndention02()
+    {
+        var configuration = ConfigurationSection.Parse("interface Gi0/1\n speed 100\n");
+        var source = ConfigurationSection.Parse("interface Ethernet1/1\n  description test\n  service-policy\n    input PM\n");
+
+        configuration["interface Gi0/1"].AddRange(source["interface Ethernet1/1"].Children());
+
+        Assert.That(configuration.ToString(), Is.EqualTo("interface Gi0/1\n speed 100\n description test\n service-policy\n   input PM\n".Replace("\n", Environment.NewLine)));
+    }
 }
