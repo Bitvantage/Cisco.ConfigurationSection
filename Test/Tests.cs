@@ -2368,4 +2368,25 @@ public class Tests
 
         Assert.That(comparisionResult.Merged.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "Sections are found no matter what order they are looked up in")]
+    public void IndexOf01()
+    {
+        var configuration = ConfigurationSection.Parse(string.Concat(Enumerable.Range(0, 50).Select(item => $"vlan {item}\n")));
+        var random = new Random(1);
+
+        for (var iteration = 0; iteration < 500; iteration++)
+        {
+            var index = random.Next(configuration.Count);
+
+            Assert.That(configuration.IndexOf(configuration[index]), Is.EqualTo(index));
+
+            if (iteration % 7 == 0)
+                configuration[index].AddBeforeSelf($"new {iteration}");
+            else if (iteration % 11 == 0)
+                configuration[index].RemoveSelf();
+        }
+
+        Assert.That(configuration.IndexOf(new ConfigurationSection()), Is.EqualTo(-1));
+    }
 }

@@ -33,6 +33,12 @@ public class ConfigurationSection : IList<ConfigurationSection>
     private readonly List<ConfigurationSection> _children = new();
 
     /// <summary>
+    ///     The index of the last child that was looked up by <see cref="IndexOf" />
+    /// </summary>
+    private int _lastFoundIndex;
+
+
+    /// <summary>
     ///     The whitespace between the start of the parent and the start of this section
     /// </summary>
     private string _indention = " ";
@@ -249,7 +255,17 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public int IndexOf(ConfigurationSection item)
     {
-        return _children.IndexOf(item);
+        // sections are usually looked up in order, so start next to where the last one was found
+        for (var index = Math.Max(_lastFoundIndex - 1, 0); index <= _lastFoundIndex + 1 && index < _children.Count; index++)
+            if (ReferenceEquals(_children[index], item))
+                return _lastFoundIndex = index;
+
+        var foundIndex = _children.IndexOf(item);
+
+        if (foundIndex >= 0)
+            _lastFoundIndex = foundIndex;
+
+        return foundIndex;
     }
 
     void IList<ConfigurationSection>.Insert(int index, ConfigurationSection item)
@@ -295,7 +311,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
     /// <exception cref="IndexOutOfRangeException">A clone has a parent, but is not one of its children until it is added</exception>
     private int GetSiblingIndex()
     {
-        var index = Parent!._children.IndexOf(this);
+        var index = Parent!.IndexOf(this);
 
         if (index < 0)
             throw new IndexOutOfRangeException();
@@ -702,7 +718,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        var index = Parent._children.IndexOf(this);
+        var index = Parent.IndexOf(this);
 
         if (index < 0 || index == Parent._children.Count - 1)
             throw new IndexOutOfRangeException();
@@ -715,7 +731,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             return null;
 
-        var index = Parent._children.IndexOf(this);
+        var index = Parent.IndexOf(this);
 
         if (index < 0 || index == Parent._children.Count - 1)
             return null;
@@ -899,7 +915,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             throw new IndexOutOfRangeException();
 
-        var index = Parent._children.IndexOf(this);
+        var index = Parent.IndexOf(this);
 
         if (index <= 0)
             throw new IndexOutOfRangeException();
@@ -912,7 +928,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (Parent == null)
             return null;
 
-        var index = Parent._children.IndexOf(this);
+        var index = Parent.IndexOf(this);
 
         if (index <= 0)
             return null;
@@ -1130,10 +1146,12 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public bool TryRemove(ConfigurationSection section)
     {
-        if (!_children.Remove(section))
+        var index = IndexOf(section);
+
+        if (index < 0)
             return false;
 
-        section.Parent = null;
+        RemoveAt(index);
 
         return true;
     }
