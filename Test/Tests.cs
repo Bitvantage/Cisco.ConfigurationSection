@@ -1845,4 +1845,15 @@ public class Tests
         Assert.That(configuration["interface Gi0/1"].GetOrAdd("interface Gi0/2").Path, Is.EqualTo(@"\interface Gi0/1\interface Gi0/2"));
         Assert.That(configuration.GetOrAdd("vlan 10").Parent, Is.SameAs(configuration));
     }
+
+    [Test(Description = "A section can be added to itself")]
+    public void AddRange02()
+    {
+        var configuration = ConfigurationSection.Parse("a\nb\n b.1\nend\n");
+
+        configuration["b"].AddRange(configuration["b"].Children());
+        configuration.AddRange(new[] { configuration["a"], configuration["b"] });
+
+        Assert.That(configuration.ToString(), Is.EqualTo("a\nb\n b.1\n b.1\na\nb\n b.1\n b.1\nend\n".Replace("\n", Environment.NewLine)));
+    }
 }

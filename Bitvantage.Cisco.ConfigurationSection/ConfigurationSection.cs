@@ -319,15 +319,15 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public void AddRange(IEnumerable<ConfigurationSection> sections)
     {
-        foreach (var section in sections)
-        {
-            var sectionClone = section.Clone(this);
+        // clone everything first, the sections can be the children of this section
+        var sectionClones = sections
+            .SelectMany(section => section.Clone(this))
+            .ToList();
 
-            if (Parent == null && _children.Count > 0 && _children.Last().Line == "end")
-                _children.InsertRange(_children.Count - 1, sectionClone);
-            else
-                _children.AddRange(sectionClone);
-        }
+        if (Parent == null && _children.Count > 0 && _children.Last().Line == "end")
+            _children.InsertRange(_children.Count - 1, sectionClones);
+        else
+            _children.AddRange(sectionClones);
     }
 
     public IEnumerable<ConfigurationSection> Ancestors()
