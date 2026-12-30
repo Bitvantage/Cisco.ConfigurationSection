@@ -66,6 +66,11 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     private string Indention => _unevenIndention ?? Parent?._childIndention ?? " ";
 
     /// <summary>
+    ///     The whitespace between the start of this section and the start of its children
+    /// </summary>
+    internal string ChildIndention => _childIndention;
+
+    /// <summary>
     ///     The number of characters that the children of this section are indented by, past the one that is needed to make them children.
     ///     All of the children line up, since a device reads a command that is indented more than the one before it as its child.
     ///     Top level commands are never indented, so this is always zero for a root.
@@ -93,6 +98,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     ///     Use <see cref="AdditionalChildIndention" /> of the parent to change it.
     /// </summary>
     public int AdditionalIndention => Indention.Length - 1;
+
+    /// <summary>
+    ///     The changes that <see cref="ConfigurationOptions.Fixups" /> made while the configuration was parsed. Only the root has them.
+    ///     It is empty if the device generated the configuration correctly.
+    /// </summary>
+    public IReadOnlyList<AppliedFixup> AppliedFixups { get; private set; } = [];
 
     /// <summary>
     ///     The top level command that this section belongs to, which can be this section. A root returns itself.
@@ -1169,8 +1180,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var root = new ConfigurationSection { _options = options };
 
         // the root is indented less than any line, so it is never closed
-        var openSections = new Stack<OpenSection>();
-        openSections.Push(new OpenSection(-1, root));
+        var openSections = new List<OpenSection> { new(-1, root) };
+
+        // the fixups can look at the whole text, so it is only split into lines when there are any
+        var fixupState = options.Fixups.Count > 0 ? new FixupState(options, ReadLines(configuration)) : null;
 
         var isHeader = true;
         var indention = " ";
@@ -1179,6 +1192,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         while (position < configuration.Length)
         {
             var line = new ConfigurationLine(configuration, position);
+            var linePosition = position;
             position = line.NextPosition;
 
             if (line.Command.IsWhiteSpace())
@@ -1196,22 +1210,31 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                     continue;
             }
 
-            if (options.RemoveComments && StartsWithCommentCharacter(line.Command))
+            var command = line.Command.ToString();
+            var indentionLevel = line.Indention.Length;
+            var parentIndex = FindParentIndex(openSections, indentionLevel, command);
+            var isMoved = false;
+
+            if (fixupState != null)
+            {
+                var lineContext = fixupState.ApplyToLine(openSections, linePosition, indentionLevel, command);
+
+                command = lineContext.Command;
+                indentionLevel = lineContext.IndentionLevel;
+                parentIndex = lineContext.ParentIndex;
+                isMoved = lineContext.IsMoved;
+
+                if (lineContext.IsRemoved)
+                    continue;
+            }
+
+            if (options.RemoveComments && StartsWithCommentCharacter(command))
                 continue;
 
-            // the parent is the closest open section that is indented less than this line
-            var indentionLevel = line.Indention.Length;
-            while (openSections.Peek().IndentionLevel >= indentionLevel)
-                openSections.Pop();
+            // the sections after the parent cannot have any more children
+            openSections.RemoveRange(parentIndex + 1, openSections.Count - parentIndex - 1);
 
-            var command = line.Command.ToString();
-
-            // the quit command that closes a certificate is indented more than the certificate, but it is not a child of its last line
-            if (command == "quit" && openSections.Any(IsCertificate))
-                while (!IsCertificate(openSections.Peek()))
-                    openSections.Pop();
-
-            var parent = openSections.Peek();
+            var parent = openSections[^1];
 
             // top level commands are not indented
             if (parent.Section.IsRoot)
@@ -1229,42 +1252,95 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                     command = ReadText(configuration, command, position, textEndPosition);
                     position = textEndPosition;
                 }
-
-                indention = " ";
             }
+            // a line that was moved lines up with its new siblings, and does not keep its own whitespace
+            else if (isMoved)
+                indention = fixupState!.GetChildIndention(parent.Section);
             else
             {
+                // a line that was moved together with the line above it can need more whitespace than it has
+                var indentionLength = indentionLevel - parent.IndentionLevel;
+                var parentIndention = indentionLength > line.Indention.Length ? new string(' ', indentionLength) : line.Indention[^indentionLength..];
+
                 // most sections have the same indention as the section before it
-                var parentIndention = line.Indention[parent.IndentionLevel..];
                 if (!parentIndention.SequenceEqual(indention))
                     indention = parentIndention.ToString();
             }
 
-            var section = CreateSection(parent.Section, command, options);
-
-            // the first child sets the indention of all of the children
-            if (parent.Section._children.Count == 0)
-                parent.Section._childIndention = indention;
-            else if (parent.Section._childIndention != indention)
-            {
-                section._unevenIndention = indention;
-                parent.Section._hasUnevenChildren = true;
-            }
-
-            parent.Section._children.Add(section);
-            openSections.Push(new OpenSection(indentionLevel, section));
+            var section = parent.Section.AddParsedSection(command, indention, options);
+            openSections.Add(new OpenSection(indentionLevel, section));
 
             // anything after the end command is not part of the configuration
             if (parent.Section.IsRoot && command == "end")
                 break;
         }
 
-        return root;
-
-        static bool IsCertificate(OpenSection openSection)
+        if (fixupState != null)
         {
-            return openSection.Section.Command.StartsWith("certificate ", StringComparison.Ordinal);
+            fixupState.ApplyToConfiguration(root);
+            root.AppliedFixups = fixupState.AppliedFixups;
         }
+
+        return root;
+    }
+
+    /// <summary>
+    ///     Finds the section that a line belongs to by its indention
+    /// </summary>
+    /// <returns>The index of the parent in the open sections</returns>
+    internal static int FindParentIndex(List<OpenSection> openSections, int indentionLevel, string command)
+    {
+        // the parent is the closest open section that is indented less than the line
+        var parentIndex = openSections.Count - 1;
+        while (openSections[parentIndex].IndentionLevel >= indentionLevel)
+            parentIndex--;
+
+        if (command != "quit")
+            return parentIndex;
+
+        // the quit command that closes a certificate is indented more than the certificate, but it is not a child of its last line
+        var certificateIndex = openSections.FindLastIndex(parentIndex, openSection => openSection.Section.Command.StartsWith("certificate ", StringComparison.Ordinal));
+
+        return certificateIndex < 0 ? parentIndex : certificateIndex;
+    }
+
+    /// <summary>
+    ///     Adds a section to the end of this one while a configuration is parsed, and keeps the whitespace before it
+    /// </summary>
+    internal ConfigurationSection AddParsedSection(string command, string indention, ConfigurationOptions options)
+    {
+        var section = CreateSection(this, command, options);
+
+        // top level commands are not indented, and the first child sets the indention of all of the children
+        if (!IsRoot && _children.Count == 0)
+            _childIndention = indention;
+        else if (!IsRoot && _childIndention != indention)
+        {
+            section._unevenIndention = indention;
+            _hasUnevenChildren = true;
+        }
+
+        _children.Add(section);
+
+        return section;
+    }
+
+    /// <summary>
+    ///     Splits the text of a configuration into lines
+    /// </summary>
+    private static List<SourceLine> ReadLines(string configuration)
+    {
+        var lines = new List<SourceLine>();
+
+        for (var position = 0; position < configuration.Length;)
+        {
+            var line = new ConfigurationLine(configuration, position);
+
+            lines.Add(new SourceLine(lines.Count + 1, line.Text.ToString(), line.Indention.Length, line.Command.ToString()) { Position = position });
+            position = line.NextPosition;
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -1647,11 +1723,6 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
         return removedCount > 0;
     }
-
-    /// <summary>
-    ///     A section that can still have children
-    /// </summary>
-    private readonly record struct OpenSection(int IndentionLevel, ConfigurationSection Section);
 
     /// <summary>
     ///     A single line in the text of a configuration

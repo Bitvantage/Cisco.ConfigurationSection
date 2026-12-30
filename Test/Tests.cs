@@ -2815,4 +2815,305 @@ public class Tests
     {
         Assert.That(CommandSyntaxExplorer.GetDefaultSample("", new CommandSyntax(token, description)), Is.EqualTo(expected));
     }
+
+    private const string CorrectConfiguration = """
+        version 16.9
+        router bgp 1
+         neighbor 10.0.0.1 activate
+         address-family ipv4
+          neighbor 10.0.0.1 activate
+         exit-address-family
+         address-family vpnv4
+          neighbor 10.0.0.1 activate
+          neighbor 10.0.0.2 activate
+         exit-address-family
+        vlan 10
+        end
+
+        """;
+
+    private static ConfigurationSection ParseWithFixups(string configuration, params ConfigurationFixup[] fixups)
+    {
+        return ConfigurationSection.Parse(configuration, new ConfigurationOptions { Fixups = fixups });
+    }
+
+    /// <summary>
+    ///     The same command is valid at two levels, and is only wrong in one address family of one version
+    /// </summary>
+    private class MisplacedActivateFixup : ConfigurationFixup
+    {
+        public override void OnLine(LineContext line)
+        {
+            if (line.Command.StartsWith("neighbor ") && line.Command.EndsWith(" activate") && line.Root.Contains("version 16.9") && line.FindOpen("address-family vpnv4") is { } addressFamily)
+                line.MoveUnder(addressFamily);
+        }
+    }
+
+    /// <summary>
+    ///     Calls a function for each line, and for the configuration
+    /// </summary>
+    private class TestFixup(Action<LineContext>? onLine = null, Action<ConfigurationSection>? onParsed = null) : ConfigurationFixup
+    {
+        public override void OnLine(LineContext line)
+        {
+            onLine?.Invoke(line);
+        }
+
+        public override void OnParsed(ConfigurationSection configuration)
+        {
+            onParsed?.Invoke(configuration);
+        }
+    }
+
+    [Test(Description = "A line at the wrong indent level is moved, recorded, and written at the correct level")]
+    public void FixupMove01()
+    {
+        var mangledConfiguration = CorrectConfiguration.Replace("vpnv4\n  neighbor 10.0.0.1 activate\n  neighbor".Replace("\n", Environment.NewLine), "vpnv4\n neighbor 10.0.0.1 activate\n neighbor".Replace("\n", Environment.NewLine));
+        Assert.That(mangledConfiguration, Is.Not.EqualTo(CorrectConfiguration));
+
+        var configuration = ParseWithFixups(mangledConfiguration, new MisplacedActivateFixup());
+
+        Assert.That(configuration.ToString(), Is.EqualTo(CorrectConfiguration));
+        Assert.That(configuration.AppliedFixups.Select(item => item.ToString()), Is.EqualTo(new[]
+        {
+            @"MisplacedActivateFixup: line 8 'neighbor 10.0.0.1 activate' moved under \router bgp 1\address-family vpnv4",
+            @"MisplacedActivateFixup: line 9 'neighbor 10.0.0.2 activate' moved under \router bgp 1\address-family vpnv4"
+        }));
+
+        // another version does not have the problem
+        var otherVersion = mangledConfiguration.Replace("version 16.9", "version 17.3");
+        Assert.That(ParseWithFixups(otherVersion, new MisplacedActivateFixup()).ToString(), Is.EqualTo(otherVersion));
+    }
+
+    [Test(Description = "A correct configuration is not changed")]
+    public void FixupMove02()
+    {
+        var configuration = ParseWithFixups(CorrectConfiguration, new MisplacedActivateFixup());
+
+        Assert.That(configuration.ToString(), Is.EqualTo(CorrectConfiguration));
+        Assert.That(configuration.AppliedFixups, Is.Empty);
+        Assert.That(ConfigurationSection.Parse(CorrectConfiguration).AppliedFixups, Is.Empty);
+    }
+
+    [Test(Description = "The lines that are not parsed yet decide if a command is at the wrong level")]
+    public void FixupMove03()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "switchport" && line.NextLine?.IndentionLevel > 0 && line.PreviousSection?.BaseCommand is { } section && section.Command.StartsWith("interface "))
+                line.MoveUnder(section);
+        });
+
+        // the stray line with one space does not change the indention that the rest of the configuration uses
+        var configuration = ParseWithFixups("interface Ethernet1/1\nswitchport\n  no shutdown\n  mtu 9216\ninterface Ethernet1/2\n  mtu 9216\nvlan 10\n name test\n", fixup);
+        Assert.That(configuration.ToString(), Is.EqualTo("interface Ethernet1/1\n  switchport\n  no shutdown\n  mtu 9216\ninterface Ethernet1/2\n  mtu 9216\nvlan 10\n name test\n".Replace("\n", Environment.NewLine)));
+
+        Assert.That(ParseWithFixups("interface Ethernet1/1\nswitchport\nvlan 10\n", fixup).AppliedFixups, Is.Empty);
+    }
+
+    [Test(Description = "The children of a line only move with it when they are also at the wrong level")]
+    public void FixupMove04()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command.StartsWith("class ") && line.PreviousSection?.BaseCommand is { } section && section.Command.StartsWith("policy-map "))
+                line.MoveUnder(section, line.NextLine?.IndentionLevel == 1);
+        });
+
+        var expected = "policy-map A\n class X\n  police 1\n class Y\n  police 2\n   conform-action transmit\n  shape 3\nclass-map Z\n match any\n".Replace("\n", Environment.NewLine);
+
+        Assert.That(ParseWithFixups("policy-map A\n class X\n  police 1\nclass Y\n police 2\n  conform-action transmit\n shape 3\nclass-map Z\n match any\n", fixup).ToString(), Is.EqualTo(expected));
+        Assert.That(ParseWithFixups("policy-map A\n class X\n  police 1\nclass Y\n  police 2\n   conform-action transmit\n  shape 3\nclass-map Z\n match any\n", fixup).ToString(), Is.EqualTo(expected));
+    }
+
+    [Test(Description = "A block can move inside of another block that moves")]
+    public void FixupMove05()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "b" && line.FindOpen("a") is { } outerSection)
+                line.MoveUnder(outerSection, true);
+            else if (line.Command == "d" && line.FindOpen("c") is { } innerSection)
+                line.MoveUnder(innerSection, true);
+        });
+
+        // b and everything below it is one level too shallow, and d is one more
+        var configuration = ParseWithFixups("a\nb\n c\n d\n  e\n f\ng\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("a\n b\n  c\n   d\n    e\n  f\ng\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "A line that is indented too much can move to the top level")]
+    public void FixupMove06()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command.StartsWith("vlan "))
+                line.MoveUnder(line.Root, true);
+        });
+
+        var configuration = ParseWithFixups("interface Ethernet1/1\n shutdown\n vlan 10\n  name test\nend\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("interface Ethernet1/1\n shutdown\nvlan 10\n name test\nend\n".Replace("\n", Environment.NewLine)));
+        Assert.That(configuration.AppliedFixups.Single().Description, Is.EqualTo("moved to the top level"));
+    }
+
+    [Test(Description = "A line cannot move to a section that is already complete")]
+    public void FixupMove07()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "c")
+                line.MoveUnder(line.Root["a"]);
+        });
+
+        Assert.Throws<InvalidOperationException>(() => ParseWithFixups("a\nb\nc\n", fixup));
+    }
+
+    [Test]
+    public void FixupLine01()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "bogus")
+                line.Remove();
+            else if (line.Command.StartsWith("intrface "))
+                line.Replace(line.Command.Replace("intrface", "interface"));
+        });
+
+        // the text of a banner is not a command
+        var configuration = ParseWithFixups("bogus\nbanner motd ^\nbogus\n^\nintrface Ethernet1/1\n bogus\n shutdown\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("banner motd ^\nbogus\n^\ninterface Ethernet1/1\n shutdown\n".Replace("\n", Environment.NewLine)));
+        Assert.That(configuration.AppliedFixups.Select(item => (item.Line!.Number, item.Description)), Is.EqualTo(new[] { (1, "removed"), (5, "changed to 'interface Ethernet1/1'"), (6, "removed") }));
+    }
+
+    [Test(Description = "A command that the device left out can become the parent of the lines after it")]
+    public void FixupInsert01()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command.StartsWith("network ") && line.Parent.Command.StartsWith("router bgp "))
+                line.MoveUnder(line.FindOpen("address-family ipv4") ?? line.InsertBefore("address-family ipv4"));
+        });
+
+        var configuration = ParseWithFixups("router bgp 1\n network 10.0.0.0\n network 10.1.0.0\n exit-address-family\nend\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("router bgp 1\n address-family ipv4\n  network 10.0.0.0\n  network 10.1.0.0\n exit-address-family\nend\n".Replace("\n", Environment.NewLine)));
+        Assert.That(configuration.AppliedFixups.Select(item => item.Description), Is.EqualTo(new[] { "inserted 'address-family ipv4' before it", @"moved under \router bgp 1\address-family ipv4", @"moved under \router bgp 1\address-family ipv4" }));
+    }
+
+    [Test]
+    public void FixupInsert02()
+    {
+        var topLevelFixup = new TestFixup(line =>
+        {
+            if (line.Command == "vlan 20")
+                line.InsertBefore("vlan 15");
+        });
+
+        var configuration = ParseWithFixups("vlan 10\n   name a\nvlan 20\n   name b\n", topLevelFixup);
+        Assert.That(configuration.ToString(), Is.EqualTo("vlan 10\n   name a\nvlan 15\nvlan 20\n   name b\n".Replace("\n", Environment.NewLine)));
+
+        Assert.Throws<ArgumentException>(() => ParseWithFixups("vlan 10\n", new TestFixup(line => line.InsertBefore("end"))));
+        Assert.Throws<ArgumentException>(() => ParseWithFixups("vlan 10\n", new TestFixup(line => line.InsertBefore("a\nb"))));
+        Assert.Throws<ArgumentException>(() => ParseWithFixups("vlan 10\n", new TestFixup(line => line.Replace(" "))));
+    }
+
+    [Test(Description = "A fixup knows what was parsed, and where it is in the text")]
+    public void FixupContext01()
+    {
+        var contexts = new List<string>();
+        var fixup = new TestFixup(line => contexts.Add($"{line.Source.Number} {line.Command} | parent {line.Parent.Path} | previous {line.PreviousSection?.Command} | open {string.Join(",", line.OpenSections.Select(section => section.Command))} | parsed {line.Root.Descendants().Count()} | next {line.NextLine?.Command} | left {line.UnparsedLines.Count()}"));
+
+        ParseWithFixups("Building configuration...\n\na\n b\n  c\n\n d\n! note\ne\n", fixup);
+
+        Assert.That(contexts, Is.EqualTo(new[]
+        {
+            @"3 a | parent \ | previous  | open  | parsed 0 | next b | left 5",
+            @"4 b | parent \a | previous a | open a | parsed 1 | next c | left 4",
+            @"5 c | parent \a\b | previous b | open a,b | parsed 2 | next d | left 3",
+            @"7 d | parent \a | previous c | open a,b,c | parsed 3 | next ! note | left 2",
+            @"8 ! note | parent \ | previous d | open a,d | parsed 4 | next e | left 1",
+            @"9 e | parent \ | previous ! note | open ! note | parsed 5 | next  | left 0"
+        }));
+    }
+
+    [Test(Description = "Each fixup sees the changes of the ones before it")]
+    public void FixupOrder01()
+    {
+        var firstFixup = new TestFixup(line =>
+        {
+            if (line.Command == "a")
+                line.Replace("b");
+        }, configuration => configuration.TryAdd("d"));
+
+        var secondFixup = new TestFixup(line =>
+        {
+            if (line.Command == "b")
+                line.Replace("c");
+        }, configuration => configuration.TryRemove("d"));
+
+        var configuration = ParseWithFixups("a\n", firstFixup, secondFixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("c" + Environment.NewLine));
+        Assert.That(configuration.AppliedFixups.Select(item => (item.Fixup, item.Description)), Is.EqualTo(new[]
+        {
+            ((ConfigurationFixup)firstFixup, "changed to 'b'"),
+            (secondFixup, "changed to 'c'"),
+            (firstFixup, @"added \d"),
+            (secondFixup, @"removed \d")
+        }));
+    }
+
+    [Test(Description = "The changes to the whole configuration are recorded without any help from the fixup")]
+    public void FixupParsed01()
+    {
+        var fixup = new TestFixup(onParsed: configuration =>
+        {
+            configuration["interface Ethernet1/1"].Remove("shutdown");
+            configuration.Remove("vlan 10");
+        });
+
+        var configuration = ParseWithFixups("interface Ethernet1/1\n shutdown\n mtu 9216\nvlan 10\n name test\n", fixup);
+
+        Assert.That(configuration.AppliedFixups.Select(item => item.ToString()), Is.EqualTo(new[] { @"TestFixup: removed \interface Ethernet1/1\shutdown", @"TestFixup: removed \vlan 10" }));
+        Assert.That(configuration.AppliedFixups, Is.All.Matches<AppliedFixup>(item => item.Line == null));
+    }
+
+    [Test(Description = "A change of the order is also recorded")]
+    public void FixupParsed02()
+    {
+        var fixup = new TestFixup(onParsed: configuration =>
+        {
+            var section = configuration["b"];
+            section.RemoveSelf();
+            configuration.AddFirst(section);
+        });
+
+        var configuration = ParseWithFixups("a\nb\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo("b\na\n".Replace("\n", Environment.NewLine)));
+        Assert.That(configuration.AppliedFixups.Single().Description, Is.EqualTo("changed the comments or the order of the commands"));
+    }
+
+    [Test(Description = "Fixups work together with the other options")]
+    public void FixupOptions01()
+    {
+        var options = new ConfigurationOptions
+        {
+            RemoveComments = true,
+            SectionFactories = [InterfaceSection.TryCreate],
+            Fixups = [new TestFixup(line =>
+            {
+                if (line.Command == "! interface Ethernet1/2")
+                    line.Replace("interface Ethernet1/2");
+            })]
+        };
+
+        var configuration = ConfigurationSection.Parse("! note\ninterface Ethernet1/1\n! interface Ethernet1/2\n", options);
+
+        Assert.That(configuration.OfType<InterfaceSection>().Select(section => section.Name), Is.EqualTo(new[] { "Ethernet1/1", "Ethernet1/2" }));
+        Assert.That(configuration, Has.Count.EqualTo(2));
+    }
 }

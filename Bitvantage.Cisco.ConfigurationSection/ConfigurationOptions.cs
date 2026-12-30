@@ -23,4 +23,9 @@ public class ConfigurationOptions
     ///     The first factory that returns a section is used. The factories are also used for the commands that are added after the configuration is parsed.
     /// </summary>
     public IReadOnlyList<SectionFactory> SectionFactories { get; init; } = [];
+
+    /// <summary>
+    ///     Repairs configurations that a device generated incorrectly. The fixups are used in order, and each one sees the changes of the ones before it.
+    /// </summary>
+    public IReadOnlyList<ConfigurationFixup> Fixups { get; init; } = [];
 }
