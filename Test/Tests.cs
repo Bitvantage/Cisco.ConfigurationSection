@@ -2063,4 +2063,14 @@ public class Tests
         Assert.Throws<ArgumentException>(() => configuration["a"].Replace(line));
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "a" }));
     }
+
+    [Test]
+    public void AddIndention03()
+    {
+        var configuration = ConfigurationSection.Parse("a\n a.1\n");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => configuration["a"].Add("a.2", -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => configuration["a"]["a.1"].Replace("a.2", -1));
+        Assert.That(configuration.ToString(), Is.EqualTo("a\n a.1\n".Replace("\n", Environment.NewLine)));
+    }
 }

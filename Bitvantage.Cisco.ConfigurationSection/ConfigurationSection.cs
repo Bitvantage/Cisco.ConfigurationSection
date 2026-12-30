@@ -168,6 +168,9 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (string.IsNullOrWhiteSpace(line))
             throw new ArgumentException("A command cannot be blank", nameof(line));
 
+        if (additionalIndention < 0)
+            throw new ArgumentOutOfRangeException(nameof(additionalIndention), additionalIndention, "The additional indention cannot be negative");
+
         return new ConfigurationSection(parent, line, additionalIndention);
     }
 
