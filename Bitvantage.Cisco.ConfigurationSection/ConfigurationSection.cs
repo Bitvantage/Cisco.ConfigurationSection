@@ -944,15 +944,8 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public void Remove(string command)
     {
-        var sections = _children
-            .Where(item => item.Command == command)
-            .ToList();
-
-        if (sections.Count == 0)
+        if (!TryRemove(command))
             throw new KeyNotFoundException();
-
-        foreach (var section in sections)
-            section.RemoveSelf();
     }
 
     public void RemoveSelf()
@@ -1158,14 +1151,18 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public bool TryRemove(string command)
     {
-        var sections = _children
-            .Where(item => item.Command == command)
-            .ToList();
+        // remove all of the matching sections in a single pass
+        var removedCount = _children.RemoveAll(section =>
+        {
+            if (section.Command != command)
+                return false;
 
-        foreach (var section in sections)
-            section.RemoveSelf();
+            section.Parent = null;
 
-        return sections.Any();
+            return true;
+        });
+
+        return removedCount > 0;
     }
 
     /// <summary>
