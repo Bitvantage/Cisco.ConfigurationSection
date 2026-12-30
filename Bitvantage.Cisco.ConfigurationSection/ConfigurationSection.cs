@@ -158,6 +158,20 @@ public class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     Creates a section from a command that did not come from the parser
+    /// </summary>
+    private static ConfigurationSection CreateSection(ConfigurationSection parent, string line, int additionalIndention)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+
+        // blank lines are not commands, and are ignored when a configuration is parsed
+        if (string.IsNullOrWhiteSpace(line))
+            throw new ArgumentException("A command cannot be blank", nameof(line));
+
+        return new ConfigurationSection(parent, line, additionalIndention);
+    }
+
+    /// <summary>
     ///     Multi-line commands, such as banners, always use the line endings of the platform so that they can be compared and written consistently
     /// </summary>
     private static string? NormalizeLineEndings(string? line)
@@ -611,7 +625,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Insert(int index, string line, int additionalIndention)
     {
-        var newSection = new ConfigurationSection(this, line, additionalIndention);
+        var newSection = CreateSection(this, line, additionalIndention);
         _children.Insert(index, newSection);
 
         return newSection;
@@ -931,7 +945,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         var childIndex = GetSiblingIndex();
 
         // create a new node to replace this node
-        var newSection = new ConfigurationSection(parent, line, additionalIndention);
+        var newSection = CreateSection(parent, line, additionalIndention);
 
         // optionally copy children to the replacement node
         if (keepChildren)

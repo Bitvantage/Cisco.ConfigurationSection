@@ -2050,4 +2050,17 @@ public class Tests
         Assert.That(configuration.Match(Array.Empty<string>()), Is.Empty);
         Assert.That(configuration.Search(Array.Empty<System.Text.RegularExpressions.Regex>()), Is.Empty);
     }
+
+    [TestCase("")]
+    [TestCase("  ")]
+    public void AddBlank01(string line)
+    {
+        var configuration = ConfigurationSection.Parse("a\n");
+
+        Assert.Throws<ArgumentException>(() => configuration.Add(line));
+        Assert.Throws<ArgumentException>(() => configuration.Insert(0, line));
+        Assert.Throws<ArgumentException>(() => configuration.GetOrAdd(line));
+        Assert.Throws<ArgumentException>(() => configuration["a"].Replace(line));
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "a" }));
+    }
 }
