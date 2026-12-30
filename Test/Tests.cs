@@ -2107,4 +2107,21 @@ public class Tests
         Assert.That(configuration["interface Gi0/1"].Replace("interface Gi0/3").Count, Is.EqualTo(0));
         Assert.That(configuration["interface Gi0/2"].Replace("interface Gi0/4", keepChildren: true).Count, Is.EqualTo(1));
     }
+
+    [Test(Description = "The quit command belongs to the certificate, and is indented with a tab")]
+    public void ParseCertificate01()
+    {
+        var text = "crypto pki certificate chain TEST\n certificate self-signed 01\n  30820330 30820218\n  300D0609 2A864886\n  \tquit\n certificate ca 02\n  30820330 30820218\n  \tquit\nhostname x\n";
+        var configuration = ConfigurationSection.Parse(text);
+
+        var certificate = configuration["crypto pki certificate chain TEST"]["certificate self-signed 01"];
+        Assert.That(certificate.Children().Select(item => item.Command), Is.EqualTo(new[] { "30820330 30820218", "300D0609 2A864886", "quit" }));
+
+        var expected = text.Replace("\n", Environment.NewLine);
+        Assert.That(configuration.ToString(), Is.EqualTo(expected));
+
+        var copy = new ConfigurationSection();
+        copy.Add(configuration);
+        Assert.That(copy.ToString(), Is.EqualTo(expected));
+    }
 }

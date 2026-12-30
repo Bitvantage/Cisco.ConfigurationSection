@@ -33,7 +33,23 @@ public class ConfigurationSection : IList<ConfigurationSection>
     private static readonly Regex BannerRegex = new(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
     private readonly List<ConfigurationSection> _children = new();
 
-    public int AdditionalIndention { get; private set; }
+    /// <summary>
+    ///     The whitespace between the start of the parent and the start of this section
+    /// </summary>
+    private string _indention = " ";
+
+    /// <summary>
+    ///     The number of characters this section is indented by, past the one that is needed to make it a child of its parent
+    /// </summary>
+    public int AdditionalIndention
+    {
+        get => _indention.Length - 1;
+        private set
+        {
+            if (value != AdditionalIndention)
+                _indention = new string(' ', value + 1);
+        }
+    }
 
     public ConfigurationSection BaseCommand
     {
@@ -155,6 +171,11 @@ public class ConfigurationSection : IList<ConfigurationSection>
         Parent = parent;
         Line = NormalizeLineEndings(line);
         AdditionalIndention = additionalIndention;
+    }
+
+    private ConfigurationSection(ConfigurationSection? parent, string? line, string indention) : this(parent, line, 0)
+    {
+        _indention = indention;
     }
 
     /// <summary>
@@ -487,7 +508,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         foreach (var child in _children)
         {
-            var childClone = new ConfigurationSection(parent, child.Line, child.AdditionalIndention);
+            var childClone = new ConfigurationSection(parent, child.Line, child._indention);
 
             // Add the cloned child to the root
             rootClone._children.Add(childClone);
@@ -504,7 +525,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
             // Clone each child of the current section
             foreach (var child in currentOriginal)
             {
-                var childClone = new ConfigurationSection(currentClone, child.Line, child.AdditionalIndention);
+                var childClone = new ConfigurationSection(currentClone, child.Line, child._indention);
 
                 // Add the cloned child to the current clone
                 currentClone._children.Add(childClone);
@@ -524,7 +545,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         // Create the root clone
         // a copy of the root of a configuration is also a root, so it does not have a parent
-        var rootClone = new ConfigurationSection(IsRoot ? null : parent, Line, AdditionalIndention);
+        var rootClone = new ConfigurationSection(IsRoot ? null : parent, Line, _indention);
         stack.Push((this, rootClone));
 
         while (stack.Count > 0)
@@ -535,7 +556,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
             // Clone each child of the current section
             foreach (var child in currentOriginal)
             {
-                var childClone = new ConfigurationSection(currentClone, child.Line, child.AdditionalIndention);
+                var childClone = new ConfigurationSection(currentClone, child.Line, child._indention);
 
                 // Add the cloned child to the current clone
                 currentClone._children.Add(childClone);
@@ -739,6 +760,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
         var lastBannerLineNumber = -1;
 
         string line;
+        string whiteSpaces;
 
         readNextLine:
         {
@@ -747,7 +769,8 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
             var lineMatch = lineMatches[lineNumber++];
             line = lineMatch.Groups["line"].Value;
-            currentIndentionLevel = lineMatch.Groups["whiteSpaces"].Value.Length;
+            whiteSpaces = lineMatch.Groups["whiteSpaces"].Value;
+            currentIndentionLevel = whiteSpaces.Length;
 
             // blank lines can appear before, between, and after the header lines
             if (configState is ConfigState.Start or ConfigState.BuildingConfig && string.IsNullOrWhiteSpace(line))
@@ -813,11 +836,17 @@ public class ConfigurationSection : IList<ConfigurationSection>
             while (openSections.Peek().IndentionLevel >= currentIndentionLevel)
                 openSections.Pop();
 
+            // the quit command that closes a certificate is indented more than the certificate, but it is not a child of its last line
+            if (line == "quit" && openSections.Any(IsCertificate))
+                while (!IsCertificate(openSections.Peek()))
+                    openSections.Pop();
+
             var (parentIndentionLevel, parentSection) = openSections.Peek();
 
-            // a child is indented by one space more than its parent, anything more than that is additional
-            var additionalIndention = parentSection.IsRoot ? 0 : currentIndentionLevel - parentIndentionLevel - 1;
-            var newSection = new ConfigurationSection(parentSection, line, additionalIndention);
+            // top level commands are not indented
+            var newSection = parentSection.IsRoot
+                ? new ConfigurationSection(parentSection, line, 0)
+                : new ConfigurationSection(parentSection, line, whiteSpaces[parentIndentionLevel..]);
 
             parentSection._children.Add(newSection);
             openSections.Push(new SectionText(currentIndentionLevel, newSection));
@@ -836,6 +865,11 @@ public class ConfigurationSection : IList<ConfigurationSection>
         }
 
         return root;
+
+        static bool IsCertificate(SectionText openSection)
+        {
+            return openSection.Section.Command.StartsWith("certificate ", StringComparison.Ordinal);
+        }
     }
 
     public ConfigurationSection Previous()
@@ -1041,27 +1075,21 @@ public class ConfigurationSection : IList<ConfigurationSection>
         if (!IsRoot)
             output.AppendLine(Line);
 
+        var indentions = new Stack<string>();
+
         foreach (var section in Descendants())
         {
-            output.Append(new string(' ', GetIndentLevel(section)));
+            // collect the indention of each parent, up to this section or a top level command
+            for (var current = section; current != this && !current.Parent!.IsRoot; current = current.Parent)
+                indentions.Push(current._indention);
+
+            while (indentions.TryPop(out var indention))
+                output.Append(indention);
+
             output.AppendLine(section.Line);
         }
 
         return output.ToString();
-
-        int GetIndentLevel(ConfigurationSection section)
-        {
-            var indentLevel = 0;
-            var currentNode = section;
-
-            while (currentNode != this && !currentNode.Parent!.IsRoot)
-            {
-                indentLevel = indentLevel + 1 + currentNode.AdditionalIndention;
-                currentNode = currentNode.Parent;
-            }
-
-            return indentLevel;
-        }
     }
 
     public bool TryGet(string command, [NotNullWhen(true)] out ConfigurationSection? section)
