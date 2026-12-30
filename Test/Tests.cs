@@ -1666,4 +1666,21 @@ public class Tests
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd \u0003", "hostname x" }));
         Assert.That(configuration[0].Line, Does.Contain("line 2"));
     }
+
+    [TestCase("banner motd")]
+    [TestCase("banner motd ")]
+    public void Banner04(string banner)
+    {
+        var configuration = ConfigurationSection.Parse($"{banner}\nhostname x\n");
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd", "hostname x" }));
+    }
+
+    [Test(Description = "More than one space before the delimiter")]
+    public void Banner05()
+    {
+        var configuration = ConfigurationSection.Parse("banner motd  ^C\nline 1\n^C\nhostname x\n");
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "banner motd  ^C", "hostname x" }));
+    }
 }

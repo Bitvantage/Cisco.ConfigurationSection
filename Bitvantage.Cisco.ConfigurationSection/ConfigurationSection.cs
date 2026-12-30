@@ -29,6 +29,7 @@ namespace Bitvantage.Cisco;
 public class ConfigurationSection : IList<ConfigurationSection>
 {
     private static readonly Regex LineRegex = new(@"^(?<whiteSpaces>[ \t]*)(?<line>.*?)[ \t]*(?<newline>((\r?\n)|\Z))", RegexOptions.Multiline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
+    private static readonly Regex BannerRegex = new(@"^banner[ \t]+[^ \t]+[ \t]+(?<delimiter>\^C|[^ \t])(?<text>.*)$", RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
     private readonly List<ConfigurationSection> _children = new();
 
     public int AdditionalIndention { get; }
@@ -628,6 +629,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         StringBuilder currentBanner = null;
         string bannerEndDelimiter = null;
+        Match bannerMatch = null;
 
         string line;
         string newlineSequence = null;
@@ -666,8 +668,14 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
             if (currentIndentionLevel == 0 && line.StartsWith("banner ", StringComparison.Ordinal))
             {
-                configState = ConfigState.Banner;
-                goto startBanner;
+                bannerMatch = BannerRegex.Match(line);
+
+                // a banner command without a delimiter is treated like any other command
+                if (bannerMatch.Success)
+                {
+                    configState = ConfigState.Banner;
+                    goto startBanner;
+                }
             }
 
             configState = ConfigState.Config;
@@ -677,12 +685,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         startBanner:
         {
-            var bannerDelimiterSection = line.Split(' ')[2];
-
-            if (bannerDelimiterSection.StartsWith("^C", StringComparison.Ordinal))
-                bannerEndDelimiter = "^C";
-            else
-                bannerEndDelimiter = bannerDelimiterSection[0].ToString();
+            bannerEndDelimiter = bannerMatch.Groups["delimiter"].Value;
 
             currentBanner = new StringBuilder();
             currentBanner.Append(line);
