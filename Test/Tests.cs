@@ -3676,4 +3676,31 @@ public class Tests
 
         Assert.That(configuration["interface A"].ToString(), Is.EqualTo("interface A\n shutdown\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "The section factories are also used for sections that are copied from another configuration")]
+    public void SectionFactoryCopy01()
+    {
+        var source = ConfigurationSection.Parse("interface A\n   switchport trunk allowed vlan 10\n    uneven\nvlan 10\nend\n");
+        var destination = new ConfigurationSection(SpecializedOptions);
+
+        var addedSection = destination.Add(source["interface A"]);
+        Assert.That(addedSection, Is.TypeOf<InterfaceSection>());
+        Assert.That(addedSection, Is.SameAs(destination[0]));
+        Assert.That(destination.Descendants().OfType<RangeSection>().Single().Numbers, Is.EqualTo(new[] { 10 }));
+        Assert.That(destination.Descendants().All(section => section.Parent!.IndexOf(section) >= 0), Is.True);
+        Assert.That(destination.ToString(), Is.EqualTo(source["interface A"].ToString()));
+
+        // the source does not change
+        Assert.That(source["interface A"], Is.TypeOf<ConfigurationSection>());
+
+        destination.Clear();
+        destination.AddWithAncestors(source["interface A"]["switchport trunk allowed vlan 10"]);
+        Assert.That(destination.Descendants().Select(section => section.GetType()), Is.EqualTo(new[] { typeof(InterfaceSection), typeof(RangeSection), typeof(ConfigurationSection) }));
+
+        destination.Clear();
+        destination.Add(source);
+        Assert.That(destination.ToString(), Is.EqualTo(source.ToString()));
+        Assert.That(destination.Add("interface B"), Is.TypeOf<InterfaceSection>());
+        Assert.That(destination["vlan 10"].Replace(source["interface A"]), Is.TypeOf<InterfaceSection>());
+    }
 }

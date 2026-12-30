@@ -281,6 +281,18 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     Creates an empty configuration that uses the section factories of the options for the commands that are added to it.
+    ///     The other options only apply to a configuration that is parsed.
+    /// </summary>
+    /// <param name="options">The options, which can be shared with other configurations</param>
+    public ConfigurationSection(ConfigurationOptions options) : this()
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        _options = options;
+    }
+
+    /// <summary>
     ///     Creates a specialized section, which is added to a configuration by a <see cref="SectionFactory" />
     /// </summary>
     protected ConfigurationSection(string line)
@@ -576,6 +588,55 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
+    ///     Replaces the ordinary sections in copies from another configuration with the ones that the section factories of this configuration create.
+    ///     A section that is already specialized stays the way it is.
+    /// </summary>
+    /// <param name="sectionClones">The copies, which are not added to the children of this section yet</param>
+    private void SpecializeSections(List<ConfigurationSection> sectionClones)
+    {
+        var options = Root._options;
+
+        if (options is not { SectionFactories.Count: > 0 })
+            return;
+
+        var sectionLists = new Stack<List<ConfigurationSection>>();
+        sectionLists.Push(sectionClones);
+
+        while (sectionLists.TryPop(out var sections))
+            for (var index = 0; index < sections.Count; index++)
+            {
+                if (sections[index].GetType() == typeof(ConfigurationSection))
+                    sections[index] = sections[index].Specialize(options);
+
+                if (sections[index]._children.Count > 0)
+                    sectionLists.Push(sections[index]._children);
+            }
+    }
+
+    /// <summary>
+    ///     Creates the section that the section factories have for this command, and moves the children of this section to it
+    /// </summary>
+    /// <returns>The new section, or this section if none of the factories recognize the command</returns>
+    private ConfigurationSection Specialize(ConfigurationOptions options)
+    {
+        var section = CreateSection(Parent!, Line!, options);
+
+        if (section.GetType() == typeof(ConfigurationSection))
+            return this;
+
+        section._children = _children;
+        section._childIndention = _childIndention;
+        section._unevenIndention = _unevenIndention;
+        section._hasUnevenChildren = _hasUnevenChildren;
+        section._isUnindentedComment = _isUnindentedComment;
+
+        foreach (var child in _children)
+            child.Parent = section;
+
+        return section;
+    }
+
+    /// <summary>
     ///     Adds copies that were already made to the children of this section
     /// </summary>
     /// <param name="index">The index of the first copy</param>
@@ -588,6 +649,8 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
         if (sectionClones.Count > 0)
             ThrowIfComment();
+
+        SpecializeSections(sectionClones);
 
         if (index == _children.Count)
             index = GetAppendIndex();
@@ -754,7 +817,18 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var parent = this;
 
         foreach (var ancestor in section.Ancestors())
-            parent = parent.FindByLine(ancestor.Line!) ?? parent.InsertSection(parent.GetAppendIndex(), ancestor.CloneWithoutChildren(parent));
+        {
+            var existingSection = parent.FindByLine(ancestor.Line!);
+
+            if (existingSection == null)
+            {
+                var ancestorClones = new List<ConfigurationSection> { ancestor.CloneWithoutChildren(parent) };
+                parent.InsertClones(parent.GetAppendIndex(), ancestorClones);
+                existingSection = ancestorClones.FirstOrDefault() ?? parent._children.Last();
+            }
+
+            parent = existingSection;
+        }
 
         return parent.Add(section);
     }

@@ -279,6 +279,8 @@ var allowedVlans = configuration.Descendants().OfType<RangeSection>().First();
 allowedVlans.Update(allowedVlans.Numbers.Append(40));
 ```
 
+The section factories are also used for the nodes that are added later, and the constructor of ConfigurationSection accepts the same options for a configuration that is built from scratch.
+
 RangeSection.CreateFactory() creates a factory for other commands that end with a list of numbers. A factory for a new type of node is a function that returns an instance of a class that inherits from ConfigurationSection, or null when it does not recognize the command.
 
 ## Repairing Mangled Configurations
