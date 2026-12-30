@@ -100,7 +100,7 @@ namespace Bitvantage.Cisco
                 {
                     if (!patchSections.TryGetValue(ancestor, out var existingParent))
                     {
-                        parent = parent.Add(ancestor.Line!);
+                        parent = parent.AddCopy(ancestor);
                         patchSections.Add(ancestor, parent);
 
                         // the parent can be in both, even if the command that is removed is not
@@ -130,7 +130,7 @@ namespace Bitvantage.Cisco
                 {
                     if (!patchSections.TryGetValue(ancestor, out var existingParent))
                     {
-                        parent = parent.Add(ancestor.Line!);
+                        parent = parent.AddCopy(ancestor);
                         patchSections.Add(ancestor, parent);
 
                         memberships[parent] = ancestor == section ? SectionMembership.Second : Merged.SectionMatch[ancestor];
@@ -235,7 +235,7 @@ namespace Bitvantage.Cisco
                 var parent = sectionMapping[section];
                 while (missingSections.TryPop(out var missingSection))
                 {
-                    parent = parent.Add(missingSection.Line!);
+                    parent = parent.AddCopy(missingSection);
                     sectionMapping[missingSection] = parent;
                     memberships[parent] = Merged.SectionMatch[missingSection];
                 }

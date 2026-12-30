@@ -277,7 +277,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     protected ConfigurationSection(string line)
     {
-        ThrowIfBlank(line);
+        ThrowIfNotCommand(line);
 
         Line = line;
     }
@@ -293,8 +293,6 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     private static ConfigurationSection CreateSection(ConfigurationSection parent, string line, ConfigurationOptions? options)
     {
-        ThrowIfBlank(line);
-
         foreach (var sectionFactory in options?.SectionFactories ?? [])
         {
             var section = sectionFactory(parent, line);
@@ -314,11 +312,38 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     }
 
     /// <summary>
-    ///     Blank lines are not commands, and are ignored when a configuration is parsed
+    ///     Checks a command that did not come from the parser, so that it is the same command after it is written and parsed again
     /// </summary>
-    private static void ThrowIfBlank(string line)
+    /// <param name="line">The command</param>
+    /// <param name="isTopLevel">True if the command is added to a root</param>
+    /// <returns>The command without the whitespace after it, which is ignored when a configuration is parsed</returns>
+    internal static string ValidateCommand(string line, bool isTopLevel)
+    {
+        ThrowIfNotCommand(line);
+
+        var command = NormalizeLineEndings(line.TrimEnd(' ', '\t', '\r', '\n'))!;
+
+        if (!command.Contains('\n'))
+            return command;
+
+        // the lines after the first one are text, which can start with whitespace
+        var firstLine = new ConfigurationLine(command, 0);
+
+        if (!isTopLevel || FindTextEnd(command, firstLine.Command.ToString(), firstLine.NextPosition) != command.Length)
+            throw new ArgumentException("Only a top level banner or macro can have more than one line, and it has to end where its text ends", nameof(line));
+
+        return command;
+    }
+
+    /// <summary>
+    ///     Blank lines are ignored when a configuration is parsed, and the whitespace before a command decides which section it belongs to
+    /// </summary>
+    private static void ThrowIfNotCommand(string line)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(line);
+
+        if (line[0] is ' ' or '\t' or '\r' or '\n')
+            throw new ArgumentException("A command cannot start with whitespace. Add it to the section that it belongs to instead", nameof(line));
     }
 
     /// <summary>
@@ -327,7 +352,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <exception cref="InvalidOperationException">The section is a root, the command is an end command, which has to stay last, or a section with children is changed to a comment</exception>
     protected void UpdateLine(string line)
     {
-        ThrowIfBlank(line);
+        line = ValidateCommand(line, Parent is { IsRoot: true });
 
         if (IsRoot || Line == "end" || line == "end" || (_children.Count > 0 && StartsWithCommentCharacter(line)))
             throw new InvalidOperationException("The command cannot be changed");
@@ -471,7 +496,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// </summary>
     /// <param name="line">The command to add</param>
     /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
-    /// <exception cref="ArgumentException">The command is blank</exception>
+    /// <exception cref="ArgumentException">The command is blank, starts with whitespace, or has more than one line and is not a complete top level banner or macro</exception>
     public ConfigurationSection Add(string line)
     {
         return Insert(GetAppendIndex(), line);
@@ -959,9 +984,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     private ConfigurationSection? FindByLine(string line)
     {
-        var normalizedLine = NormalizeLineEndings(line);
+        var command = ValidateCommand(line, IsRoot);
 
-        return _children.Find(item => item.Line == normalizedLine);
+        return _children.Find(item => item.Line == command);
     }
 
     /// <summary>
@@ -990,7 +1015,15 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <returns>The new section, or the existing end command if a second one is added to a root</returns>
     public ConfigurationSection Insert(int index, string line)
     {
-        return InsertSection(index, CreateSection(this, line, Root._options));
+        return InsertSection(index, CreateSection(this, ValidateCommand(line, IsRoot), Root._options));
+    }
+
+    /// <summary>
+    ///     Adds an ordinary section with the same command as another section, without its children
+    /// </summary>
+    internal ConfigurationSection AddCopy(ConfigurationSection section)
+    {
+        return InsertSection(GetAppendIndex(), new ConfigurationSection(this, section.Line));
     }
 
     /// <summary>
@@ -1096,6 +1129,24 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             return null;
 
         return Parent._children[index + 1];
+    }
+
+    /// <summary>
+    ///     Finds the end of the text of a banner or a macro
+    /// </summary>
+    /// <param name="configuration">The text of the configuration</param>
+    /// <param name="command">The top level command</param>
+    /// <param name="position">The start of the line after the command</param>
+    /// <returns>The start of the line after the text, or -1 if the command does not have any or it is never closed</returns>
+    private static int FindTextEnd(string configuration, string command, int position)
+    {
+        if (command.StartsWith("banner ", StringComparison.Ordinal))
+            return FindBannerEnd(configuration, command, position);
+
+        if (command.StartsWith("macro name ", StringComparison.Ordinal))
+            return FindMacroEnd(configuration, position);
+
+        return -1;
     }
 
     /// <summary>
@@ -1282,12 +1333,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             // top level commands are not indented
             if (parent.Section.IsRoot)
             {
-                var textEndPosition = -1;
-
-                if (command.StartsWith("banner ", StringComparison.Ordinal))
-                    textEndPosition = FindBannerEnd(configuration, command, position);
-                else if (command.StartsWith("macro name ", StringComparison.Ordinal))
-                    textEndPosition = FindMacroEnd(configuration, position);
+                var textEndPosition = FindTextEnd(configuration, command, position);
 
                 // text without a delimiter, or that is never closed, is treated like any other command
                 if (textEndPosition >= 0)
@@ -1564,7 +1610,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var childIndex = GetSiblingIndex();
 
         // create a new node to replace this node
-        var newSection = CreateSection(parent, line, Root._options);
+        var newSection = CreateSection(parent, ValidateCommand(line, parent.IsRoot), Root._options);
         newSection._childIndention = _childIndention;
 
         // optionally copy children to the replacement node
@@ -1872,7 +1918,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         while (sectionsToMerge.TryDequeue(out var parent))
             foreach (var sourceSection in GetCommands(parent.Source))
             {
-                var destinationSection = parent.Destination.Add(sourceSection.Line!);
+                var destinationSection = parent.Destination.AddCopy(sourceSection);
                 memberships[destinationSection] = SectionMembership.First;
 
                 if (sourceSection._children.Count > 0)

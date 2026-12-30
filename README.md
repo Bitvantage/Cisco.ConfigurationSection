@@ -125,6 +125,15 @@ The TryAdd() method only adds a command that is not there yet. It returns false 
 var isAdded = configuration.TryAdd("ip routing");
 ```
 
+A command cannot start with whitespace, since the parent of the node decides how the command is indented. Banners and macros are the only commands that can have more than one line. The text after the first line can start with whitespace, and has to end with the closing delimiter.
+```csharp
+configuration.Add("""
+    banner motd ^C
+       Authorized access only
+    ^C
+    """);
+```
+
 ### Copying a Node to Another Configuration
 A node is copied when it is added to another node, and the new copy is returned. The Add() method adds the copy to the node that it is called on. The AddWithAncestors() method adds the copy to the same place that the original has in its own configuration, and creates the parents that are missing.
 ```csharp

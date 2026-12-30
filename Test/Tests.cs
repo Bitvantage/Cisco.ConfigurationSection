@@ -3256,4 +3256,50 @@ public class Tests
 
         Assert.Throws<ArgumentException>(() => ParseWithFixups("vlan 10\n", new TestFixup(line => line.Replace("! vlan 10"))));
     }
+
+    [TestCase(" shutdown")]
+    [TestCase("\tshutdown")]
+    [TestCase("\nshutdown")]
+    [TestCase("interface Ethernet1/2\n shutdown")]
+    [TestCase("banner motd ^\n never closed")]
+    [TestCase("banner motd ^\n text\n^\nvlan 10")]
+    [TestCase("banner motd ^text^\nvlan 10")]
+    public void AddInvalid01(string command)
+    {
+        var configuration = ConfigurationSection.Parse("interface Ethernet1/1\n mtu 9216\n");
+        var text = configuration.ToString();
+
+        Assert.Throws<ArgumentException>(() => configuration.Add(command));
+        Assert.Throws<ArgumentException>(() => configuration.GetOrAdd(command));
+        Assert.Throws<ArgumentException>(() => configuration.TryAdd(command));
+        Assert.Throws<ArgumentException>(() => configuration["interface Ethernet1/1"].AddBeforeSelf(command));
+        Assert.Throws<ArgumentException>(() => configuration["interface Ethernet1/1"].Replace(command));
+        Assert.Throws<ArgumentException>(() => configuration["interface Ethernet1/1"]["mtu 9216"].Replace(command));
+        Assert.That(configuration.ToString(), Is.EqualTo(text));
+    }
+
+    [TestCase("banner motd ^C\n   centered text\n\n  end\n^C")]
+    [TestCase("banner motd ^C\n   centered text ^C\n")]
+    [TestCase("macro name TEST\n interface $port\n  shutdown\n@")]
+    public void AddText01(string command)
+    {
+        var configuration = ConfigurationSection.Parse("vlan 10\n name test\nend\n");
+        var section = configuration.Add(command);
+
+        Assert.That(section.Line, Is.EqualTo(command.TrimEnd().Replace("\n", Environment.NewLine)));
+        Assert.That(configuration.GetOrAdd(command), Is.SameAs(section));
+        Assert.That(ConfigurationSection.Parse(configuration.ToString()).Select(item => item.Line), Is.EqualTo(configuration.Select(item => item.Line)));
+
+        // the text is only recognized at the top level
+        Assert.Throws<ArgumentException>(() => configuration["vlan 10"].Add(command));
+    }
+
+    [Test(Description = "The whitespace after a command does not mean anything")]
+    public void AddWhitespace01()
+    {
+        var configuration = new ConfigurationSection();
+
+        Assert.That(configuration.Add("vlan 10 \t\r\n").Line, Is.EqualTo("vlan 10"));
+        Assert.That(configuration.TryAdd("vlan 10 "), Is.False);
+    }
 }

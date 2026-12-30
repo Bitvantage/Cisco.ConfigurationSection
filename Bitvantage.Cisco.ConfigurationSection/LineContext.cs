@@ -157,10 +157,10 @@ public class LineContext
     ///     Changes the command. A comment can be changed to a command, but not the other way around.
     /// </summary>
     /// <param name="command">The new command</param>
-    /// <exception cref="ArgumentException">The command is blank, has more than one line, or is a comment</exception>
+    /// <exception cref="ArgumentException">The command is blank, starts with whitespace, has more than one line, or is a comment</exception>
     public void Replace(string command)
     {
-        ThrowIfNotSingleLine(command);
+        command = ConfigurationSection.ValidateCommand(command, false);
 
         if (command == Command)
             return;
@@ -203,7 +203,7 @@ public class LineContext
     /// <returns>The new section</returns>
     public ConfigurationSection InsertBefore(string command)
     {
-        ThrowIfNotSingleLine(command);
+        command = ConfigurationSection.ValidateCommand(command, false);
 
         // the rest of the configuration would be ignored
         if (Parent.IsRoot && command == "end")
@@ -225,13 +225,5 @@ public class LineContext
     private void Record(string description)
     {
         _state.AppliedFixups.Add(new AppliedFixup(CurrentFixup!, Source, description));
-    }
-
-    private static void ThrowIfNotSingleLine(string command)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(command);
-
-        if (command.AsSpan().ContainsAny('\r', '\n'))
-            throw new ArgumentException("A command cannot have more than one line", nameof(command));
     }
 }
