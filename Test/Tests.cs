@@ -3602,4 +3602,19 @@ public class Tests
         Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { "vlan 10", "hostname test", "vlan 20" }));
         Assert.That(configuration.Contains("vlan 20", "name test"), Is.True);
     }
+
+    [TestCase("banner motd ^C\nhello there\nend\n^C\n")]
+    [TestCase("banner motd ^C one line ^C\n")]
+    [TestCase("macro name TEST\nshutdown\nend\n@\n")]
+    public void FixupRemoveText01(string banner)
+    {
+        var text = $"hostname a\n{banner}vlan 10\nend\n";
+        var command = banner.Split('\n')[0];
+
+        var remove = new TestFixup(line => { if (line.Command == command) line.Remove(); });
+        Assert.That(ParseWithFixups(text, remove).Select(section => section.Line), Is.EqualTo(new[] { "hostname a", "vlan 10", "end" }));
+
+        var replace = new TestFixup(line => { if (line.Command == command) line.Replace("ip routing"); });
+        Assert.That(ParseWithFixups(text, replace).Select(section => section.Line), Is.EqualTo(new[] { "hostname a", "ip routing", "vlan 10", "end" }));
+    }
 }

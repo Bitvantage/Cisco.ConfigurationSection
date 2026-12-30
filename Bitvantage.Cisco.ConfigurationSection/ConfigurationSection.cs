@@ -1250,9 +1250,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             }
 
             var parentIndex = FindParentIndex(openSections, indentionLevel, command);
+            var sourceTextEndPosition = -1;
 
             if (fixupState != null)
             {
+                // the text of a banner is never commands, even if a fixup removes the banner or changes it to another command
+                sourceTextEndPosition = TextCommands.FindTextEnd(configuration, command, position, openSections[parentIndex].Section.IsRoot);
+
                 var lineContext = fixupState.ApplyToLine(openSections, linePosition, indentionLevel, command);
 
                 command = lineContext.Command;
@@ -1261,7 +1265,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 isMoved = lineContext.IsMoved;
 
                 if (lineContext.IsRemoved)
+                {
+                    position = Math.Max(position, sourceTextEndPosition);
                     continue;
+                }
             }
 
             if (options.RemoveComments && StartsWithCommentCharacter(command))
@@ -1286,6 +1293,8 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 command = ReadText(configuration, command, position, textEndPosition);
                 position = textEndPosition;
             }
+            else
+                position = Math.Max(position, sourceTextEndPosition);
 
             // a line that was moved lines up with its new siblings, and does not keep its own whitespace
             if (isMoved)
