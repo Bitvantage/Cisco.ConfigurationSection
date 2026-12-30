@@ -4376,4 +4376,20 @@ public class Tests
 
         Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected} ip address 10.0.0.2 255.255.255.0\n{secondary}".Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase("allowed vlan 10,20\n add 30\n add 40\n", "allowed vlan 10,20\n add 30\n add 41\n", " allowed vlan 10,20\n add 30\n add 41\n", Description = "The last part is changed")]
+    [TestCase("allowed vlan 10,20\n add 30\n", "allowed vlan 10,20\n", " allowed vlan 10,20\n", Description = "The last part is removed")]
+    [TestCase("allowed vlan 10,20\n add 30\n", "allowed vlan 10\n add 30\n", " allowed vlan 10\n add 30\n", Description = "The first part is changed")]
+    [TestCase("allowed vlan 10,20\n", "allowed vlan 10,20\n add 30\n", " add 30\n", Description = "Nothing is removed")]
+    [TestCase("allowed vlan 10,20\n add 30\n", "", " no allowed vlan\n", Description = "The whole list is removed")]
+    public void PatchFixupAllowedVlan01(string first, string second, string expected)
+    {
+        var patch = PatchWithFixups(GetConfiguration(first), GetConfiguration(second));
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{GetCommands(expected)}".Replace("\n", Environment.NewLine)));
+
+        static string GetConfiguration(string list) => $"interface Gi0/1\n switchport mode trunk\n{GetCommands(list.Length == 0 ? "" : $" {list}")}";
+
+        static string GetCommands(string list) => list.Replace(" add ", " allowed vlan add ").Replace("allowed vlan", "switchport trunk allowed vlan");
+    }
 }
