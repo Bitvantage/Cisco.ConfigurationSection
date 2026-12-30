@@ -742,6 +742,19 @@ public class ConfigurationSection : IList<ConfigurationSection>
         return -1;
     }
 
+    /// <summary>
+    ///     Finds the @ that closes a macro
+    /// </summary>
+    /// <returns>The index of the last line of the macro, or -1 if the macro is never closed</returns>
+    private static int FindLastMacroLine(MatchCollection lineMatches, int firstLineNumber)
+    {
+        for (var lineNumber = firstLineNumber + 1; lineNumber < lineMatches.Count; lineNumber++)
+            if (lineMatches[lineNumber].Groups["line"].Value == "@")
+                return lineNumber;
+
+        return -1;
+    }
+
     public static ConfigurationSection Parse(string configuration)
     {
         var root = new ConfigurationSection(null, null, 0);
@@ -757,7 +770,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         var currentIndentionLevel = 0;
 
-        var lastBannerLineNumber = -1;
+        var lastTextLineNumber = -1;
 
         string line;
         string whiteSpaces;
@@ -790,40 +803,42 @@ public class ConfigurationSection : IList<ConfigurationSection>
                 goto readNextLine;
             }
 
-            if (currentIndentionLevel == 0 && line.StartsWith("banner ", StringComparison.Ordinal))
-            {
-                lastBannerLineNumber = FindLastBannerLine(lineMatches, lineNumber - 1);
-
-                // a banner without a delimiter, or that is never closed, is treated like any other command
-                if (lastBannerLineNumber >= 0)
-                {
-                    configState = ConfigState.Config;
-                    goto handleBanner;
-                }
-            }
-
             configState = ConfigState.Config;
+
+            if (currentIndentionLevel == 0)
+            {
+                if (line.StartsWith("banner ", StringComparison.Ordinal))
+                    lastTextLineNumber = FindLastBannerLine(lineMatches, lineNumber - 1);
+                else if (line.StartsWith("macro name ", StringComparison.Ordinal))
+                    lastTextLineNumber = FindLastMacroLine(lineMatches, lineNumber - 1);
+                else
+                    lastTextLineNumber = -1;
+
+                // text without a delimiter, or that is never closed, is treated like any other command
+                if (lastTextLineNumber >= 0)
+                    goto handleText;
+            }
 
             goto handleConfig;
         }
 
-        handleBanner:
+        handleText:
         {
-            // save the complete banner as a single node
-            var bannerBuilder = new StringBuilder();
-            bannerBuilder.Append(line);
+            // save the complete banner or macro as a single node
+            var textBuilder = new StringBuilder();
+            textBuilder.Append(line);
 
-            while (lineNumber <= lastBannerLineNumber)
+            while (lineNumber <= lastTextLineNumber)
             {
-                bannerBuilder.Append(Environment.NewLine);
+                textBuilder.Append(Environment.NewLine);
 
-                // keep the leading and trailing whitespace, it is part of the banner
-                var bannerLineMatch = lineMatches[lineNumber++];
-                bannerBuilder.Append(bannerLineMatch.Value, 0, bannerLineMatch.Length - bannerLineMatch.Groups["newline"].Length);
+                // keep the leading and trailing whitespace, it is part of the text
+                var textLineMatch = lineMatches[lineNumber++];
+                textBuilder.Append(textLineMatch.Value, 0, textLineMatch.Length - textLineMatch.Groups["newline"].Length);
             }
 
-            // anything after the closing delimiter is not part of the banner
-            line = bannerBuilder.ToString().TrimEnd(' ', '\t');
+            // anything after the closing delimiter is not part of the text
+            line = textBuilder.ToString().TrimEnd(' ', '\t');
         }
 
         handleConfig:

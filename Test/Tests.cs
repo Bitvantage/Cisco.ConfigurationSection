@@ -2124,4 +2124,18 @@ public class Tests
         copy.Add(configuration);
         Assert.That(copy.ToString(), Is.EqualTo(expected));
     }
+
+    [Test(Description = "The commands inside of a macro are not part of the configuration")]
+    public void ParseMacro01()
+    {
+        var text = "hostname x\nmacro name TEST\ninterface Gi0/1\n shutdown\nend\n@\nvlan 10\nend\n".Replace("\n", Environment.NewLine);
+        var configuration = ConfigurationSection.Parse(text);
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "hostname x", "macro name TEST", "vlan 10", "end" }));
+        Assert.That(configuration.ToString(), Is.EqualTo(text));
+
+        // the macro is never closed
+        configuration = ConfigurationSection.Parse("macro name TEST\nvlan 10\n");
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "macro name TEST", "vlan 10" }));
+    }
 }
