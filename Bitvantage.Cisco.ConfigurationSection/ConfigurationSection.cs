@@ -28,7 +28,7 @@ namespace Bitvantage.Cisco;
 [DebuggerDisplay("{DebugHelper,nq}")]
 public class ConfigurationSection : IList<ConfigurationSection>
 {
-    private static readonly Regex LineRegex = new(@"^(?<whiteSpaces>[ \t]*)(?<line>.*?)[ \t]*(?<newline>((\r?\n)|\Z))", RegexOptions.Multiline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
+    private static readonly Regex LineRegex = new(@"^(?<whiteSpaces>[ \t]*)(?<line>.*?)[ \t]*(?<newline>((\r*\n)|\Z))", RegexOptions.Multiline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
     private static readonly Regex BannerRegex = new(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
     private readonly List<ConfigurationSection> _children = new();
 

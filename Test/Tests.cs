@@ -1741,4 +1741,12 @@ public class Tests
         Assert.That(built.ToString(), Is.EqualTo(windows.ToString()));
         Assert.That(ConfigurationSection.Compare(windows, unix).Differences().Section, Is.Empty);
     }
+
+    [Test(Description = "Terminal captures can contain more than one carriage return per line")]
+    public void ParseLineEndings01()
+    {
+        var configuration = ConfigurationSection.Parse("interface Gi0/1\r\r\n shutdown\r\r\n\r\r\nend\r\r\nswitch#\r\r\n");
+
+        Assert.That(configuration.Descendants().Select(item => item.Line), Is.EqualTo(new[] { "interface Gi0/1", "shutdown", "end" }));
+    }
 }
