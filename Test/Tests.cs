@@ -3659,4 +3659,21 @@ public class Tests
 
         Assert.That(configuration.ToString(), Is.EqualTo("a\n b\n  c\n class A\n  police\n   drop\nvlan 10\n name test\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "The text of banners and certificates, and commands that are nested, do not change the indention of the configuration")]
+    [TestCase("banner motd ^C\n        text\n        text\n        text\n^C\nvlan 10\n name test\n")]
+    [TestCase("crypto pki certificate chain TEST\n certificate 01\n    30820001\n    30820002\n    30820003\n  \tquit\n")]
+    [TestCase("router bgp 1\n address-family ipv4\n  network 1.0.0.0\n  network 2.0.0.0\n  network 3.0.0.0\n  network 4.0.0.0\n  network 5.0.0.0\n  network 6.0.0.0\n  network 7.0.0.0\n  network 8.0.0.0\n  network 9.0.0.0\n  network 10.0.0.0\n")]
+    public void FixupIndention20(string text)
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "shutdown")
+                line.MoveUnder(line.PreviousSection!);
+        });
+
+        var configuration = ParseWithFixups(text + "interface A\nshutdown\n", fixup);
+
+        Assert.That(configuration["interface A"].ToString(), Is.EqualTo("interface A\n shutdown\n".Replace("\n", Environment.NewLine)));
+    }
 }

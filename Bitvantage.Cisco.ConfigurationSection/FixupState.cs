@@ -38,11 +38,11 @@ internal class FixupState
 
     public List<AppliedFixup> AppliedFixups { get; } = new();
 
-    public FixupState(ConfigurationOptions options, List<SourceLine> lines)
+    public FixupState(ConfigurationOptions options, string configuration, List<SourceLine> lines)
     {
         Options = options;
         Lines = lines;
-        _defaultIndention = new string(' ', FindIndentionStep(lines));
+        _defaultIndention = new string(' ', FindIndentionStep(configuration, lines));
     }
 
     /// <summary>
@@ -192,25 +192,54 @@ internal class FixupState
 
     /// <summary>
     ///     Finds the number of characters that the configuration uses for each level.
-    ///     This is the largest number that almost all of the indented lines are a multiple of.
+    ///     This is the largest number that almost all of the differences between a line and the line that it belongs to are a multiple of.
     /// </summary>
     /// <remarks>
-    ///     A line at the wrong level is still a multiple of it. The lines that are not a multiple are usually the text of a banner.
+    ///     A line at the wrong level still differs by a multiple of it. The most common difference can be too large, since the children of a line that is not indented enough differ by two levels.
     /// </remarks>
-    private static int FindIndentionStep(List<SourceLine> lines)
+    private static int FindIndentionStep(string configuration, List<SourceLine> lines)
     {
-        var indentionLevels = lines
-            .Where(line => line.Command.Length > 0 && line.IndentionLevel > 0)
-            .GroupBy(line => line.IndentionLevel)
-            .Select(group => (IndentionLevel: group.Key, LineCount: group.Count()))
-            .ToList();
+        var lineCounts = new Dictionary<int, int>();
+        var openIndentionLevels = new Stack<int>();
+        var textEndPosition = 0;
+        int? certificateIndentionLevel = null;
 
-        var minimumLineCount = indentionLevels.Sum(level => level.LineCount) * 0.9;
+        for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
+        {
+            var line = lines[lineIndex];
 
-        return indentionLevels
-            .Select(level => level.IndentionLevel)
+            // the indention of text and comments does not mean anything
+            if (line.Position < textEndPosition || line.Command.Length == 0 || ConfigurationSection.StartsWithCommentCharacter(line.Command))
+                continue;
+
+            if (line.IndentionLevel > certificateIndentionLevel)
+                continue;
+
+            certificateIndentionLevel = OrderedCommands.IsCertificate(line.Command) ? line.IndentionLevel : null;
+
+            while (openIndentionLevels.TryPeek(out var indentionLevel) && indentionLevel >= line.IndentionLevel)
+                openIndentionLevels.Pop();
+
+            var isTopLevel = !openIndentionLevels.TryPeek(out var parentIndentionLevel);
+
+            if (!isTopLevel)
+            {
+                var step = line.IndentionLevel - parentIndentionLevel;
+                lineCounts[step] = lineCounts.GetValueOrDefault(step) + 1;
+            }
+
+            openIndentionLevels.Push(line.IndentionLevel);
+
+            var nextPosition = lineIndex + 1 < lines.Count ? lines[lineIndex + 1].Position : configuration.Length;
+            textEndPosition = TextCommands.FindTextEnd(configuration, line.Command, nextPosition, isTopLevel);
+        }
+
+        var minimumLineCount = lineCounts.Values.Sum() * 0.9;
+
+        return lineCounts
+            .Keys
             .OrderDescending()
-            .FirstOrDefault(step => indentionLevels.Where(level => level.IndentionLevel % step == 0).Sum(level => level.LineCount) >= minimumLineCount, 1);
+            .FirstOrDefault(step => lineCounts.Where(item => item.Key % step == 0).Sum(item => item.Value) >= minimumLineCount, 1);
     }
 
     /// <summary>

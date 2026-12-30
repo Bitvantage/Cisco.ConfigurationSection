@@ -1200,7 +1200,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var openSections = new List<OpenSection> { new(-1, root) };
 
         // the fixups can look at the whole text, so it is only split into lines when there are any
-        var fixupState = options.Fixups.Count > 0 ? new FixupState(options, ReadLines(configuration)) : null;
+        var fixupState = options.Fixups.Count > 0 ? new FixupState(options, configuration, ReadLines(configuration)) : null;
 
         var isHeader = true;
         var indention = " ";
