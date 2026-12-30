@@ -4004,4 +4004,14 @@ public class Tests
         Assert.That(patch.Descendants().Any(section => section.Command.StartsWith("no GET") || section.Command.StartsWith("no \\")), Is.False);
         Assert.That(configuration.Descendants().Count(section => section.Command.StartsWith("key-string 7")), Is.EqualTo(patch.Descendants().Count(section => section.Command.StartsWith("no key-string 7"))));
     }
+
+    [Test(Description = "The quit command closes a certificate, no matter how it is indented")]
+    public void ParseQuit01([Values(1, 2, 3, 4)] int indentionLevel)
+    {
+        var configuration = ConfigurationSection.Parse($"crypto pki certificate chain TEST\n  certificate 01\n   30820001\n{new string(' ', indentionLevel)}quit\n  certificate 02\n   30820002\n  \tquit\nvlan 10\n");
+
+        Assert.That(configuration.Select(section => section.Count), Is.EqualTo(new[] { 2, 0 }));
+        Assert.That(configuration[0].Select(section => section.Last().Command), Is.EqualTo(new[] { "quit", "quit" }));
+        Assert.That(ConfigurationSection.Parse(configuration.ToString()).ToString(), Is.EqualTo(configuration.ToString()));
+    }
 }

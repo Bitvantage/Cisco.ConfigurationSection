@@ -1434,6 +1434,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
             var parent = openSections[parentIndex];
 
+            // the quit command can be indented less than the certificate that it closes
+            indentionLevel = Math.Max(indentionLevel, parent.IndentionLevel);
+
             // a comment does not have children, and does not end the section that it is in
             if (isComment)
             {
@@ -1492,14 +1495,8 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <returns>The index of the parent in the open sections</returns>
     internal static int FindParentIndex(List<OpenSection> openSections, int indentionLevel, string command)
     {
-        // the quit command closes a certificate or a public key, which belongs to it even if it has the same indention
-        if (command == "quit")
-        {
-            var textIndex = openSections.FindLastIndex(openSection => openSection.IndentionLevel <= indentionLevel && OrderedCommands.HasTextLines(openSection.Section.Command));
-
-            if (textIndex >= 0)
-                return textIndex;
-        }
+        if (command == "quit" && FindTextIndex(openSections, indentionLevel) is var textIndex and >= 0)
+            return textIndex;
 
         // the parent is the closest open section that is indented less than the line
         var parentIndex = openSections.Count - 1;
@@ -1507,6 +1504,19 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             parentIndex--;
 
         return parentIndex;
+    }
+
+    /// <summary>
+    ///     Finds the certificate or public key that a quit command closes. The command belongs to it, even if it is not indented more.
+    /// </summary>
+    /// <returns>The index in the open sections, or -1 if there is not one, or if its parent is also closed</returns>
+    private static int FindTextIndex(List<OpenSection> openSections, int indentionLevel)
+    {
+        for (var index = openSections.Count - 1; index > 0 && openSections[index - 1].Section == openSections[index].Section.Parent; index--)
+            if (OrderedCommands.HasTextLines(openSections[index].Section.Command))
+                return openSections[index - 1].IndentionLevel < indentionLevel ? index : -1;
+
+        return -1;
     }
 
     /// <summary>
