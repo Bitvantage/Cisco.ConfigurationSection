@@ -69,9 +69,10 @@ public class ConfigurationSection : IList<ConfigurationSection>
             if (Line == null)
                 return string.Empty;
 
-            var stringReader = new StringReader(Line);
+            // only commands such as banners have more than one line
+            var lineEndIndex = Line.AsSpan().IndexOfAny('\r', '\n');
 
-            return stringReader.ReadLine()!;
+            return lineEndIndex < 0 ? Line : Line[..lineEndIndex];
         }
     }
 
