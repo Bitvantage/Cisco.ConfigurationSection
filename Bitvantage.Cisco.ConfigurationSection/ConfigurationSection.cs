@@ -29,6 +29,7 @@ namespace Bitvantage.Cisco;
 public class ConfigurationSection : IList<ConfigurationSection>
 {
     private static readonly Regex LineRegex = new(@"^(?<whiteSpaces>[ \t]*)(?<line>.*?)[ \t]*(?<newline>((\r*\n)|\Z))", RegexOptions.Multiline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
+    private static readonly Regex HeaderRegex = new(@"^(Current configuration( with default configurations exposed)? : \d+ bytes|Using \d+ out of \d+ bytes)", RegexOptions.Compiled | RegexOptions.ExplicitCapture);
     private static readonly Regex BannerRegex = new(@"^banner[ \t]+[^ \t]+[ \t]+(?<text>[^ \t].*)$", RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
     private readonly List<ConfigurationSection> _children = new();
 
@@ -694,7 +695,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
                 goto readNextLine;
             }
 
-            if (configState is ConfigState.Start or ConfigState.BuildingConfig && line.StartsWith("Current configuration : ", StringComparison.Ordinal))
+            if (configState is ConfigState.Start or ConfigState.BuildingConfig && HeaderRegex.IsMatch(line))
             {
                 configState = ConfigState.Config;
                 goto readNextLine;

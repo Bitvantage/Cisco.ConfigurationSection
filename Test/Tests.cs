@@ -1757,4 +1757,14 @@ public class Tests
 
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "!", "version 15.2" }));
     }
+
+    [TestCase("Using 1234 out of 524288 bytes")]
+    [TestCase("Using 1234 out of 524288 bytes, uncompressed size = 5678 bytes")]
+    [TestCase("Building configuration...\n\nCurrent configuration with default configurations exposed : 6958 bytes")]
+    public void ParseHeader02(string header)
+    {
+        var configuration = ConfigurationSection.Parse($"{header}\n!\nversion 15.2\n");
+
+        Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "!", "version 15.2" }));
+    }
 }
