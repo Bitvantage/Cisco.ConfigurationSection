@@ -2023,6 +2023,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         var mergedSection = new ConfigurationSection();
         var memberships = new Dictionary<ConfigurationSection, SectionMembership>();
         var sectionsToMerge = new Queue<(ConfigurationSection Source, ConfigurationSection Destination)>();
+        var sectionsInSecondOrder = new List<ConfigurationSection>();
 
         // copy the first configuration section, which marks everything as unique to it
         // a section is marked again when it is also found in the second one
@@ -2053,6 +2054,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 {
                     var matchingSection = parent.Destination._children[matchingIndexes[sourceIndex]];
                     memberships[matchingSection] = SectionMembership.Both;
+                    sectionsInSecondOrder.Add(matchingSection);
 
                     if (sourceSections[sourceIndex]._children.Count > 0)
                         sectionsToMerge.Enqueue((sourceSections[sourceIndex], matchingSection));
@@ -2104,6 +2106,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 }
 
                 previousNode = destinationNode;
+                sectionsInSecondOrder.Add(destinationNode.Value);
 
                 if (sourceSection._children.Count > 0)
                     sectionsToMerge.Enqueue((sourceSection, destinationNode.Value));
@@ -2116,7 +2119,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             parent.Destination._children.AddRange(destinationSections);
         }
 
-        return new ComparisionResult(new ComparisionContext(mergedSection, memberships), first);
+        return new ComparisionResult(new ComparisionContext(mergedSection, memberships), first, sectionsInSecondOrder);
 
         // the children that are not comments
         static IEnumerable<ConfigurationSection> GetCommands(ConfigurationSection section)

@@ -3568,9 +3568,9 @@ public class Tests
 
         Assert.That(ConfigurationSection.Compare(first, second).Patch().ToString(), Is.EqualTo("""
               policy-map TEST
+            >  description test
             >  class B
             >   drop
-            >  description test
 
             """));
     }
@@ -4027,5 +4027,31 @@ public class Tests
         var configuration = ParseWithFixups("crypto pki certificate chain TEST\n   certificate 01\n    30820001\n quit\n", fixup);
 
         Assert.That(configuration[0][0].Select(section => section.Command), Is.EqualTo(new[] { "30820001", "30820002", "quit" }));
+    }
+
+    [Test(Description = "The commands that are first in a section stay before the commands that depend on them")]
+    public void ComparePatchOrder01()
+    {
+        var first = ConfigurationSection.Parse("router bgp 65000\n address-family ipv4\n  network 10.0.0.0\n exit-address-family\nend\n");
+        var second = ConfigurationSection.Parse("version 16.9\nrouter bgp 65000\n neighbor 10.0.0.1 remote-as 65001\n neighbor 10.0.0.1 description Core\n address-family ipv4\n  network 10.0.0.0\n  neighbor 10.0.0.1 activate\n exit-address-family\nend\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().Section.ToString(), Is.EqualTo("""
+            router bgp 65000
+             neighbor 10.0.0.1 remote-as 65001
+             neighbor 10.0.0.1 description Core
+             address-family ipv4
+              neighbor 10.0.0.1 activate
+            version 16.9
+
+            """));
+
+        // the order is also correct when the sections are compared directly
+        Assert.That(ConfigurationSection.Compare(first["router bgp 65000"], second["router bgp 65000"]).Patch().Section.ToString(), Is.EqualTo("""
+            neighbor 10.0.0.1 remote-as 65001
+            neighbor 10.0.0.1 description Core
+            address-family ipv4
+             neighbor 10.0.0.1 activate
+
+            """));
     }
 }

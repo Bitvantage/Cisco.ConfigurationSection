@@ -17,10 +17,16 @@ namespace Bitvantage.Cisco
         /// </summary>
         private readonly ConfigurationSection _comparedSection;
 
-        internal ComparisionResult(ComparisionContext merged, ConfigurationSection comparedSection)
+        /// <summary>
+        /// The merged sections that are in the second configuration. The children of each section are in the order of the second configuration.
+        /// </summary>
+        private readonly List<ConfigurationSection> _sectionsInSecondOrder;
+
+        internal ComparisionResult(ComparisionContext merged, ConfigurationSection comparedSection, List<ConfigurationSection> sectionsInSecondOrder)
         {
             Merged = merged;
             _comparedSection = comparedSection;
+            _sectionsInSecondOrder = sectionsInSecondOrder;
         }
 
         /// <summary>
@@ -133,9 +139,7 @@ namespace Bitvantage.Cisco
             // add sections that are unique to the second ConfigurationSection
             // the commands that remove something have to come first, so start again with new parents
             patchSections.Clear();
-            sections = Merged
-                .Section
-                .Descendants()
+            sections = GetSectionsInSecondOrder()
                 .Where(item => Merged.SectionMatch[item] == SectionMembership.Second || (sectionsToMove.Count > 0 && Merged.SectionMatch[item] != SectionMembership.First && item.AncestorsAndSelf().Any(sectionsToMove.Contains)));
 
             foreach (var section in sections)
@@ -166,6 +170,38 @@ namespace Bitvantage.Cisco
         private ConfigurationSection GetSourceParent(ConfigurationSection section)
         {
             return section.Parent == Merged.Section ? _comparedSection : section.Parent!;
+        }
+
+        /// <summary>
+        /// Gets the sections of the second configuration, in an order where a command comes after the commands that it depends on.
+        /// For example, 'neighbor 10.0.0.1 activate' in an address family has to come after 'neighbor 10.0.0.1 remote-as 65001'.
+        /// </summary>
+        /// <remarks>
+        /// The children of a section are in the order of the second configuration. The top level commands are in the order of the merged configuration.
+        /// </remarks>
+        private IEnumerable<ConfigurationSection> GetSectionsInSecondOrder()
+        {
+            var positions = new Dictionary<ConfigurationSection, int>(_sectionsInSecondOrder.Count);
+            foreach (var section in _sectionsInSecondOrder)
+                positions.Add(section, positions.Count);
+
+            var remainingSections = new Stack<ConfigurationSection>();
+            remainingSections.Push(Merged.Section);
+
+            while (remainingSections.TryPop(out var section))
+            {
+                if (section != Merged.Section)
+                    yield return section;
+
+                var children = section.Children().Where(positions.ContainsKey);
+
+                if (section != Merged.Section || !_comparedSection.IsRoot)
+                    children = children.OrderBy(child => positions[child]);
+
+                // the last one that is pushed is the first one that is returned
+                foreach (var child in children.Reverse())
+                    remainingSections.Push(child);
+            }
         }
 
         /// <summary>
