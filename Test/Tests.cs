@@ -3095,7 +3095,7 @@ public class Tests
         var configuration = ParseWithFixups("a\nb\n", fixup);
 
         Assert.That(configuration.ToString(), Is.EqualTo("b\na\n".Replace("\n", Environment.NewLine)));
-        Assert.That(configuration.AppliedFixups.Single().Description, Is.EqualTo("changed the comments or the order of the commands"));
+        Assert.That(configuration.AppliedFixups.Single().Description, Is.EqualTo("changed the order of the commands"));
     }
 
     [Test(Description = "Fixups work together with the other options")]
@@ -3385,5 +3385,30 @@ public class Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => configuration.Insert(index, ConfigurationSection.Parse("b\nend\n")));
         Assert.Throws<ArgumentOutOfRangeException>(() => configuration.Insert(index, "b"));
         Assert.That(configuration.ToString(), Is.EqualTo("a" + Environment.NewLine));
+    }
+
+    [Test(Description = "Changes to comments, banners, and the order are recorded together with the other changes")]
+    public void FixupParsed03()
+    {
+        var fixup = new TestFixup(onParsed: configuration =>
+        {
+            configuration.Remove("! note");
+            configuration["banner motd ^"].Replace("banner motd ^\nnew\n^");
+            configuration["c"].AddBeforeSelf("b").AddFirst("b.1");
+            configuration.AddFirst(configuration["c"].RemoveSelf()["a"]);
+            configuration.Last(section => section.Command == "a").RemoveSelf();
+            configuration.AddFirst("c");
+        });
+
+        var configuration = ParseWithFixups("! note\nx\na\nbanner motd ^\nold\n^\nc\n", fixup);
+
+        Assert.That(configuration.AppliedFixups.Select(item => item.Description), Is.EqualTo(new[]
+        {
+            @"removed \! note",
+            @"removed \banner motd ^",
+            @"added \banner motd ^",
+            @"added \b",
+            "changed the order of the commands"
+        }));
     }
 }

@@ -104,28 +104,67 @@ internal class FixupState
         return section.LastChildIndention ?? _defaultIndention;
     }
 
+    /// <summary>
+    ///     Records what a fixup removed, added, and moved. This includes comments and the text of banners, which are ignored when configurations are compared.
+    /// </summary>
     private void RecordDifferences(ConfigurationFixup fixup, ConfigurationSection originalConfiguration, ConfigurationSection configuration)
     {
-        var differences = ConfigurationSection.Compare(originalConfiguration, configuration).Merged;
-        var recordedCount = AppliedFixups.Count;
+        var (removedSections, remainingOriginalPaths) = FindMissingSections(originalConfiguration, configuration);
+        var (addedSections, remainingPaths) = FindMissingSections(configuration, originalConfiguration);
 
-        foreach (var section in differences.Section.Descendants())
+        foreach (var section in removedSections)
+            AppliedFixups.Add(new AppliedFixup(fixup, null, $"removed {section.Path}"));
+
+        foreach (var section in addedSections)
+            AppliedFixups.Add(new AppliedFixup(fixup, null, $"added {section.Path}"));
+
+        if (!remainingOriginalPaths.SequenceEqual(remainingPaths))
+            AppliedFixups.Add(new AppliedFixup(fixup, null, "changed the order of the commands"));
+    }
+
+    /// <summary>
+    ///     Finds the sections of one configuration that are not in another one
+    /// </summary>
+    /// <returns>The missing sections, without the children of a section that is also missing, and the paths of all of the other sections</returns>
+    private static (List<ConfigurationSection> MissingSections, List<string> RemainingPaths) FindMissingSections(ConfigurationSection configuration, ConfigurationSection otherConfiguration)
+    {
+        // the same path can be repeated
+        var otherPathCounts = otherConfiguration
+            .Descendants()
+            .GroupBy(GetFullPath)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        var missingSections = new List<ConfigurationSection>();
+        var allMissingSections = new HashSet<ConfigurationSection>();
+        var remainingPaths = new List<string>();
+
+        foreach (var section in configuration.Descendants())
         {
-            var membership = differences.SectionMatch[section];
+            var path = GetFullPath(section);
+            var otherPathCount = otherPathCounts.GetValueOrDefault(path);
 
-            if (membership == SectionMembership.Both)
+            if (otherPathCount > 0)
+            {
+                otherPathCounts[path] = otherPathCount - 1;
+                remainingPaths.Add(path);
                 continue;
+            }
 
-            // the children of a section that was added or removed are not separate changes
-            if (section.Parent is { IsRoot: false } parent && differences.SectionMatch[parent] == membership)
-                continue;
+            allMissingSections.Add(section);
 
-            AppliedFixups.Add(new AppliedFixup(fixup, null, $"{(membership == SectionMembership.First ? "removed" : "added")} {section.Path}"));
+            if (!allMissingSections.Contains(section.Parent!))
+                missingSections.Add(section);
         }
 
-        // the comparison ignores these
-        if (AppliedFixups.Count == recordedCount)
-            AppliedFixups.Add(new AppliedFixup(fixup, null, "changed the comments or the order of the commands"));
+        return (missingSections, remainingPaths);
+    }
+
+    /// <summary>
+    ///     Gets the path of a section, with all of the text if it is a banner or a macro
+    /// </summary>
+    private static string GetFullPath(ConfigurationSection section)
+    {
+        return section.Line == section.Command ? section.Path : $"{section.Path}\n{section.Line}";
     }
 
     private static bool HaveSameCommands(ConfigurationSection first, ConfigurationSection second)
