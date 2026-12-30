@@ -2804,7 +2804,7 @@ public class Tests
 
     [TestCase("A.B.C.D", "IP address", "192.0.2.1")]
     [TestCase("A.B.C.D", "IP subnet mask", "255.255.255.0")]
-    [TestCase("A.B.C.D", "OSPF wild card bits", "192.0.2.1")]
+    [TestCase("A.B.C.D", "OSPF wild card bits", "0.0.0.255")]
     [TestCase("A.B.C.D", "Wildcard bits", "0.0.0.255")]
     [TestCase("Hostname or A.B.C.D", "IP address of the server", "192.0.2.1")]
     [TestCase("X:X:X:X::X/<0-128>", "IPv6 prefix", "2001:db8::/64")]

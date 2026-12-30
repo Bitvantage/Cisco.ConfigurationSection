@@ -120,7 +120,7 @@ public partial class CommandSyntaxExplorer
 
         if (token.Contains("A.B.C.D", StringComparison.Ordinal))
         {
-            if (syntax.Description.Contains("wildcard", StringComparison.OrdinalIgnoreCase))
+            if (syntax.Description.Contains("wildcard", StringComparison.OrdinalIgnoreCase) || syntax.Description.Contains("wild card", StringComparison.OrdinalIgnoreCase))
                 return "0.0.0.255";
 
             return syntax.Description.Contains("mask", StringComparison.OrdinalIgnoreCase) ? "255.255.255.0" : "192.0.2.1";
