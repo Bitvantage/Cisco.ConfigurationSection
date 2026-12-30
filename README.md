@@ -290,9 +290,126 @@ interface GigabitEthernet0/1
 
 The new banners in a patch never use ^C as the delimiter, so the patch can be pasted to a device.
 
-Removing a command can also remove other commands on the device. For example, no neighbor 10.0.0.1 remote-as 65001 removes every command of that neighbor, and the patch does not add them again. The configure replace command of IOS solves this problem by making more than one pass. A patch needs the same treatment, so read the configuration from the device after the patch is applied, and compare it again until the patch is empty.
+Removing a command can also remove other commands on the device. For example, no neighbor 10.0.0.1 remote-as 65001 removes every command of that neighbor. A patch fixup adds the lost commands again, and the built-in fixups cover the most common cases. The configure replace command of IOS solves this problem by making more than one pass. Read the configuration from the device after a patch is applied, and compare it again until the patch is empty.
 
 Always review a patch before applying it. The device does not have the removed commands until the patch adds them again, and an access list is incomplete during that time.
+
+### Changing How a Patch Handles a Command
+Some commands do not work like most others when they are removed or added. A patch fixup is a class that handles one of these cases. The following fixups are built in.
+
+| Fixup | Description |
+| --- | --- |
+| CertificateFixup | Removes a certificate or a public key and adds it again when its text changes |
+| SectionEndFixup | Does not remove commands such as exit-address-family, since they cannot be negated |
+| NoIpAddressFixup | Does not remove no ip address, since the positive command needs an address |
+| BannerFixup | Removes a banner without its text, and adds a banner with a delimiter that can be typed |
+| NumberedAccessListFixup | Adds every entry of a numbered access list again after an entry is removed |
+| BgpNeighborFixup | Adds the commands of a BGP neighbor again after its remote-as or peer-group command is removed |
+| VrfForwardingFixup | Adds the addresses and other layer 3 commands of an interface again after its VRF changes |
+| AddressFamilyExitFixup | Leaves an address family before the next command of the router |
+
+The Fixups option of the Patch() method replaces the list. The following example leaves out one of the built-in fixups and adds a custom one.
+```csharp
+var patch = comparison.Patch(new PatchOptions
+{
+    Fixups =
+    [
+        .. PatchFixups.BuiltIn.Where(fixup => fixup is not VrfForwardingFixup),
+        new LoggingConsoleFixup()
+    ]
+});
+```
+
+The fixups are used in order, and each fixup sees the changes of the ones before it. A custom fixup at the end of the list can change what a built-in fixup did.
+
+### Adding Lost Commands Again
+The DependentLinesFixup class handles a command that takes other commands with it, and only needs two regular expressions. The first one matches the command, and the second one matches the commands that depend on it. A name in braces stands for the text of the group with that name in the first expression.
+```csharp
+new DependentLinesFixup(@"^ip sla (?<operation>\d+)$", "^ip sla schedule {operation} ")
+```
+
+The dependent commands can be in the same node as the command, or in the nodes below it such as an address family. Set the IncludeAdded property to true when the device also removes the commands after the first command is added.
+
+### Writing a Patch Fixup
+A patch fixup inherits from PatchFixup and overrides one or more of its methods.
+
+| Method | Description |
+| --- | --- |
+| OnRemove() | Called for each command that the patch removes |
+| OnAdd() | Called for each command that the patch adds, including the commands that are added again |
+| OnPatched() | Called once with the whole patch, which can be changed like any other configuration |
+
+The following fixup changes the command that restores the default level of the console log.
+```csharp
+public class LoggingConsoleFixup : PatchFixup
+{
+    public override void OnRemove(RemovedCommand removed)
+    {
+        if (removed.Command.StartsWith("logging console "))
+            removed.Replace("logging console debugging");
+    }
+}
+```
+
+The RemovedCommand and AddedCommand classes have the following properties and methods.
+
+| Member | Description |
+| --- | --- |
+| Command | The command, the way that it is in the configuration |
+| ParentCommand | The command of the node that the command belongs to, or null at the top level |
+| Section | The node of the command, which gives access to the rest of both configurations |
+| Merged | Both configurations, with the configurations that each node came from |
+| PatchLine | The line that is written to the patch, or null when nothing is written |
+| Replace() | Changes the line that is written to the patch |
+| Skip() | Writes nothing to the patch for the command |
+| Restore() | Adds another node again, because the device loses it |
+| Recreate() | Removes another node and adds it again, because the device cannot change it |
+
+An IP SLA operation cannot be changed after it is scheduled. This fixup removes the whole operation and adds it again when one of its commands changes.
+```csharp
+public class IpSlaFixup : PatchFixup
+{
+    public override void OnRemove(RemovedCommand removed)
+    {
+        if (!IsPartOfOperation(removed))
+            return;
+
+        removed.Skip();
+        removed.Recreate(removed.Section.Parent!);
+    }
+
+    public override void OnAdd(AddedCommand added)
+    {
+        if (IsPartOfOperation(added))
+            added.Recreate(added.Section.Parent!);
+    }
+
+    private static bool IsPartOfOperation(PatchCommand command)
+    {
+        return command.ParentCommand?.StartsWith("ip sla ") == true;
+    }
+}
+```
+
+The device removes the schedule together with the operation. The patch is complete when the list also has the DependentLinesFixup from the previous section.
+```
+no ip sla 1
+ip sla 1
+ icmp-echo 10.0.0.1
+ frequency 20
+ip sla schedule 1 life forever start-time now
+```
+
+### Checking What Was Changed in a Patch
+Every change that a fixup makes is recorded in the AppliedFixups property of the patch.
+```csharp
+foreach (var appliedFixup in patch.AppliedFixups)
+    Console.WriteLine(appliedFixup);
+```
+```
+BgpNeighborFixup: \router bgp 65000\neighbor 10.0.0.1 description Core added again because of \router bgp 65000\neighbor 10.0.0.1 remote-as 65001
+BgpNeighborFixup: \router bgp 65000\address-family ipv4\neighbor 10.0.0.1 activate added again because of \router bgp 65000\neighbor 10.0.0.1 remote-as 65001
+```
 
 ## Parsing Options
 Comments are part of the configuration by default. A comment never has children, so the commands after a comment belong to the same node as the commands before it. The RemoveComments option leaves out the lines that start with ! or #, and does not change the text of banners.

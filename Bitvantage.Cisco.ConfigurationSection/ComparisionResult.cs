@@ -79,8 +79,8 @@ namespace Bitvantage.Cisco
         /// A device displays the delimiter of a banner as ^C, but reads a ^C that is pasted as a ^ followed by the letter C. The new banners in a patch have a different delimiter, such as ^.
         /// </para>
         /// <para>
-        /// Removing a command can also remove other commands on the device. For example, 'no neighbor 10.0.0.1 remote-as 65001' removes every command of that neighbor, and the patch does not add them again.
-        /// After the patch is applied, read the configuration from the device and compare it again, until the patch is empty. The configure replace command of IOS also makes more than one pass.
+        /// Removing a command can also remove other commands on the device. For example, 'no neighbor 10.0.0.1 remote-as 65001' removes every command of that neighbor. The patch adds them again when one of the <see cref="PatchOptions.Fixups"/> knows about it.
+        /// The built-in fixups do not know about every command that does this. After the patch is applied, read the configuration from the device and compare it again, until the patch is empty. The configure replace command of IOS also makes more than one pass.
         /// </para>
         /// </remarks>
         public PatchResult Patch()
