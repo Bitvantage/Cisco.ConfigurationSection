@@ -148,7 +148,23 @@ namespace Bitvantage.Cisco
             if (command is "end" or "quit" || command.StartsWith("exit", StringComparison.Ordinal))
                 return null;
 
-            return command.StartsWith("no ", StringComparison.Ordinal) ? command[3..] : $"no {command}";
+            if (!command.StartsWith("no ", StringComparison.Ordinal))
+                return $"no {command}";
+
+            var positiveCommand = command[3..];
+
+            // the positive form needs an address, so there is nothing to remove
+            if (positiveCommand == "ip address")
+                return null;
+
+            // the positive form is replaced by a new command, such as 'no description' by 'description test'
+            var isReplaced = section
+                .Parent!
+                .Children()
+                .Where(item => Merged.SectionMatch[item] == SectionMembership.Second)
+                .Any(item => item.Command == positiveCommand || item.Command.StartsWith($"{positiveCommand} ", StringComparison.Ordinal));
+
+            return isReplaced ? null : positiveCommand;
         }
 
         private ComparisionContext GenerateDeltaSection(params SectionMembership[] mask)

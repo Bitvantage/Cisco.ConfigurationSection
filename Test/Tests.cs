@@ -2247,4 +2247,15 @@ public class Tests
 
         Assert.That(ConfigurationSection.Compare(first, second).Patch().Section.ToString(), Is.EqualTo("router bgp 1\n no address-family ipv4\n".Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase(" no ip address", " ip address 10.0.0.1 255.255.255.0", " ip address 10.0.0.1 255.255.255.0")]
+    [TestCase(" no ip address\n mtu 9000", " mtu 9000", null)]
+    [TestCase(" no shutdown", " shutdown", " shutdown")]
+    [TestCase(" no cdp enable\n mtu 9000", " mtu 9000", " cdp enable")]
+    public void ComparePatch05(string first, string second, string? expected)
+    {
+        var comparisionResult = ConfigurationSection.Compare(ConfigurationSection.Parse($"interface Gi0/1\n{first}\n"), ConfigurationSection.Parse($"interface Gi0/1\n{second}\n"));
+
+        Assert.That(comparisionResult.Patch().Section.ToString(), Is.EqualTo(expected == null ? "" : $"interface Gi0/1\n{expected}\n".Replace("\n", Environment.NewLine)));
+    }
 }
