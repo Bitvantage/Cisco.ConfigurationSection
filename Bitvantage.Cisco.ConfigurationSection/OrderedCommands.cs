@@ -27,7 +27,17 @@ namespace Bitvantage.Cisco
     internal static class OrderedCommands
     {
         private static readonly Regex OrderedParentRegex = new(@"^((ip|ipv6|mac|arp) access-list|policy-map) ", RegexOptions.Compiled | RegexOptions.ExplicitCapture);
+        private static readonly Regex NumberedAccessListRegex = new(@"^access-list \d+$", RegexOptions.Compiled);
         private static readonly Regex AccessListRegex = new(@"^access-list \S+", RegexOptions.Compiled);
+
+        /// <summary>
+        /// Determines if removing one command of a group removes all of them.
+        /// On IOS, 'no access-list 10 permit any' removes access list 10.
+        /// </summary>
+        public static bool IsRemovedAsGroup(string group)
+        {
+            return NumberedAccessListRegex.IsMatch(group);
+        }
 
         /// <summary>
         /// Gets the name of the group of siblings that a section is ordered in

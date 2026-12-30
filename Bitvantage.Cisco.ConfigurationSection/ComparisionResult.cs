@@ -66,24 +66,41 @@ namespace Bitvantage.Cisco
         /// Generates a <see cref="ConfigurationSection"/> that transforms the First <see cref="ConfigurationSection"/> to the Second <see cref="ConfigurationSection"/>.
         /// Due to various inconsistencies in the configuration file structure the generated <see cref="ConfigurationSection"/> may not actually work. 
         /// </summary>
+        /// <remarks>
+        /// New commands are always added to the end of a section. When an entry is added to the middle of an access list, the entries after it are removed and added again.
+        /// The access list is incomplete while the patch is applied.
+        /// </remarks>
         public ComparisionContext Patch()
         {
+            var sectionsToMove = FindSectionsToMove();
+
             // select sections that are unique to the first ConfigurationSection
             // reverse the order
             var sections = Merged
                 .Section
                 .Descendants()
-                .Where(item => Merged.SectionMatch[item] == SectionMembership.First)
+                .Where(item => Merged.SectionMatch[item] == SectionMembership.First || sectionsToMove.Contains(item))
                 .Reverse();
 
             var result = new ConfigurationSection();
             var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
             var sectionHistory = new Dictionary<ConfigurationSection, ConfigurationSection>();
+            var removedGroups = new HashSet<string>();
             foreach (var section in sections)
             {
                 var removalCommand = GetRemovalCommand(section);
                 if (removalCommand == null)
                     continue;
+
+                // removing one entry removes all of them
+                var group = OrderedCommands.GetGroup(section);
+                if (group != null && OrderedCommands.IsRemovedAsGroup(group))
+                {
+                    if (!removedGroups.Add(group))
+                        continue;
+
+                    removalCommand = $"no {group}";
+                }
 
                 // ensure that the context is correct by rendering parent nodes
                 var parent = result;
@@ -111,7 +128,7 @@ namespace Bitvantage.Cisco
             sections = Merged
                 .Section
                 .Descendants()
-                .Where(item => Merged.SectionMatch[item] == SectionMembership.Second);
+                .Where(item => Merged.SectionMatch[item] == SectionMembership.Second || (Merged.SectionMatch[item] != SectionMembership.First && item.AncestorsAndSelf().Any(sectionsToMove.Contains)));
 
             foreach (var section in sections)
             {
@@ -124,7 +141,7 @@ namespace Bitvantage.Cisco
                         parent = parent.Add(ancestor.Line!);
                         sectionHistory.Add(ancestor, parent);
 
-                        matchTypes[parent] = Merged.SectionMatch[ancestor];
+                        matchTypes[parent] = ancestor == section ? SectionMembership.Second : Merged.SectionMatch[ancestor];
                     }
                     else
                         parent = historicParent;
@@ -134,6 +151,38 @@ namespace Bitvantage.Cisco
             
             return new ComparisionContext(result, matchTypes);
 
+        }
+
+        /// <summary>
+        /// Finds the sections that are in both, but have to be removed and added again to end up in the right order
+        /// </summary>
+        private HashSet<ConfigurationSection> FindSectionsToMove()
+        {
+            var sectionsToMove = new HashSet<ConfigurationSection>();
+
+            var orderedGroups = Merged
+                .Section
+                .Descendants()
+                .Select(section => (Section: section, Group: OrderedCommands.GetGroup(section)))
+                .Where(item => item.Group != null)
+                .GroupBy(item => (item.Section.Parent, item.Group), item => item.Section);
+
+            foreach (var orderedGroup in orderedGroups)
+            {
+                // new commands are added to the end, so the commands that belong after a new command have to be moved
+                var sectionsAfterNew = orderedGroup
+                    .SkipWhile(section => Merged.SectionMatch[section] != SectionMembership.Second)
+                    .Where(section => Merged.SectionMatch[section] == (SectionMembership.First | SectionMembership.Second))
+                    .ToList();
+
+                // when the entries can only be removed together, all of them have to be added again
+                if (OrderedCommands.IsRemovedAsGroup(orderedGroup.Key.Group!) && (sectionsAfterNew.Count > 0 || orderedGroup.Any(section => Merged.SectionMatch[section] == SectionMembership.First)))
+                    sectionsToMove.UnionWith(orderedGroup.Where(section => Merged.SectionMatch[section] != SectionMembership.First));
+                else
+                    sectionsToMove.UnionWith(sectionsAfterNew);
+            }
+
+            return sectionsToMove;
         }
 
         /// <summary>

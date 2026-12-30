@@ -2258,4 +2258,63 @@ public class Tests
 
         Assert.That(comparisionResult.Patch().Section.ToString(), Is.EqualTo(expected == null ? "" : $"interface Gi0/1\n{expected}\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "New entries end up in the right place")]
+    public void ComparePatch06()
+    {
+        var first = ConfigurationSection.Parse("ip access-list extended WEB\n permit tcp any any eq 22\n permit tcp any any eq 80\n deny ip any any\n");
+        var second = ConfigurationSection.Parse("ip access-list extended WEB\n permit tcp any any eq 22\n permit tcp any any eq 443\n permit tcp any any eq 80\n deny ip any any\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().Section.ToString(), Is.EqualTo("""
+            ip access-list extended WEB
+             no deny ip any any
+             no permit tcp any any eq 80
+            ip access-list extended WEB
+             permit tcp any any eq 443
+             permit tcp any any eq 80
+             deny ip any any
+
+            """));
+
+        // nothing has to move when the new entry is last
+        second = ConfigurationSection.Parse("ip access-list extended WEB\n permit tcp any any eq 22\n permit tcp any any eq 80\n deny ip any any\n remark last\n");
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().Section.ToString(), Is.EqualTo("ip access-list extended WEB\n remark last\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "Removing one entry of a numbered access list removes all of them")]
+    public void ComparePatch07()
+    {
+        var first = ConfigurationSection.Parse("access-list 10 permit 10.0.0.1\naccess-list 10 permit 10.0.0.2\naccess-list 10 permit 10.0.0.3\naccess-list 20 permit any\nhostname x\n");
+        var second = ConfigurationSection.Parse("access-list 10 permit 10.0.0.1\naccess-list 10 permit 10.0.0.3\naccess-list 20 permit any\nhostname x\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().Section.ToString(), Is.EqualTo("""
+            no access-list 10
+            access-list 10 permit 10.0.0.1
+            access-list 10 permit 10.0.0.3
+
+            """));
+    }
+
+    [Test(Description = "A policy map class is moved together with its children")]
+    public void ComparePatch08()
+    {
+        var first = ConfigurationSection.Parse("policy-map PM\n class A\n  priority 100\n class B\n  bandwidth 100\n");
+        var second = ConfigurationSection.Parse("policy-map PM\n class C\n  bandwidth 50\n class A\n  priority 100\n class B\n  bandwidth 200\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().Section.ToString(), Is.EqualTo("""
+            policy-map PM
+             class B
+              no bandwidth 100
+             no class B
+             no class A
+            policy-map PM
+             class C
+              bandwidth 50
+             class A
+              priority 100
+             class B
+              bandwidth 200
+
+            """));
+    }
 }
