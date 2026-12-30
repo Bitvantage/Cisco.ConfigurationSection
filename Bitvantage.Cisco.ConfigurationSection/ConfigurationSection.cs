@@ -668,9 +668,18 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Insert(int index, string line)
     {
+        return InsertSection(index, CreateSection(this, line));
+    }
+
+    /// <summary>
+    ///     Adds a new section to the children of this section
+    /// </summary>
+    /// <returns>The new section, or the existing end command if a second one is added</returns>
+    private ConfigurationSection InsertSection(int index, ConfigurationSection newSection)
+    {
         // everything after the end command is ignored when a configuration is parsed
         // so there can only be one, and it has to be last
-        if (IsRoot && line == "end")
+        if (IsRoot && newSection.Line == "end")
         {
             if (HasEnd())
                 return _children.Last();
@@ -679,8 +688,6 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
         else if (index == _children.Count)
             index = GetAppendIndex();
-
-        var newSection = CreateSection(this, line);
 
         _children.Insert(index, newSection);
         LineUpChildren();
@@ -1055,10 +1062,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         RemoveSelf();
 
         // insert the replacement node in this nodes place
-        parent._children.Insert(childIndex, newSection);
-        parent.LineUpChildren();
-
-        return newSection;
+        return parent.InsertSection(childIndex, newSection);
     }
 
     /// <summary>

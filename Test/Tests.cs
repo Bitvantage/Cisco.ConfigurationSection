@@ -2495,4 +2495,26 @@ public class Tests
         Assert.That(section.Remove("duplex full").Remove(section["mtu 9216"]), Is.SameAs(section));
         Assert.That(section.Children().Select(item => item.Command), Is.EqualTo(new[] { "shutdown" }));
     }
+
+    [TestCase("a\nb\n", "b\nend\n")]
+    [TestCase("a\nb\nend\n", "b\nend\n")]
+    public void ReplaceEnd01(string text, string expected)
+    {
+        var configuration = ConfigurationSection.Parse(text);
+
+        Assert.That(configuration["a"].Replace("end"), Is.SameAs(configuration.Last()));
+        Assert.That(configuration.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "The end command can be replaced and added again")]
+    public void ReplaceEnd02()
+    {
+        var configuration = ConfigurationSection.Parse("a\nend\n");
+
+        configuration["end"].Replace("b");
+        configuration.Add("end");
+        configuration.Add("c");
+
+        Assert.That(configuration.Select(item => item.Command), Is.EqualTo(new[] { "a", "b", "c", "end" }));
+    }
 }
