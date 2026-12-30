@@ -2031,4 +2031,12 @@ public class Tests
             Assert.That(source.ToString(), Is.EqualTo("x\n x.1\n".Replace("\n", Environment.NewLine)), name);
         }
     }
+
+    [Test]
+    public void Command02()
+    {
+        var configuration = ConfigurationSection.Parse("a\n a.1\n");
+
+        Assert.That(configuration.DescendantsAndSelf().Select(item => item.Command), Is.EqualTo(new[] { "", "a", "a.1" }));
+    }
 }

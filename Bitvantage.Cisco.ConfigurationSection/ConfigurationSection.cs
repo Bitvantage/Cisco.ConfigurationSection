@@ -50,6 +50,10 @@ public class ConfigurationSection : IList<ConfigurationSection>
     {
         get
         {
+            // the root does not have a command
+            if (Line == null)
+                return string.Empty;
+
             var stringReader = new StringReader(Line);
 
             return stringReader.ReadLine()!;
