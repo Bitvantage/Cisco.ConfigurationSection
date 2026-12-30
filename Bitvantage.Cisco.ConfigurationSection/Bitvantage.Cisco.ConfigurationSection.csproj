@@ -23,6 +23,19 @@
 
 	</PropertyGroup>
 
+	<PropertyGroup>
+		<!-- Source Link, which the SDK includes, lets a debugger fetch the source of a build from the repository -->
+		<PublishRepositoryUrl>true</PublishRepositoryUrl>
+		<EmbedUntrackedSources>true</EmbedUntrackedSources>
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(CI)' == 'true'">
+		<!-- normalizes the paths embedded in a CI build, so the same commit always produces the same package -->
+		<ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<None Include="../README.md" Pack="true" PackagePath="" />
 		<None Include="../icon.png" Pack="true" PackagePath="" />
