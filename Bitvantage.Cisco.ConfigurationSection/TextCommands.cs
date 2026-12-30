@@ -23,9 +23,6 @@ internal static partial class TextCommands
     [GeneratedRegex(@"^(?<name>aaa authentication (banner|fail-message)|menu \S+ (title|prompt)|ip (admission|auth-proxy) auth-proxy-banner( [a-z]+)?|banner( (text|title))?)[ \t]+(?<text>[^\w\s].*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
     private static partial Regex DelimitedCommandRegex { get; }
 
-    // the start of every command that the regular expressions recognize
-    private static readonly string[] CommandPrefixes = { "banner", "aaa authentication ", "menu ", "ip a" };
-
     private const string DisplayedEndOfText = "^C";
     private const string EndOfText = "\x03";
 
@@ -141,7 +138,11 @@ internal static partial class TextCommands
     private static Match? MatchText(string command, bool isTopLevel)
     {
         // most commands do not have text, and this is faster than the regular expressions
-        if (!Array.Exists(CommandPrefixes, prefix => command.StartsWith(prefix, StringComparison.Ordinal)))
+        // these are the start of every command that they recognize
+        if (!command.StartsWith("banner", StringComparison.Ordinal)
+            && !command.StartsWith("aaa authentication ", StringComparison.Ordinal)
+            && !command.StartsWith("menu ", StringComparison.Ordinal)
+            && !command.StartsWith("ip a", StringComparison.Ordinal))
             return null;
 
         var match = DelimitedCommandRegex.Match(command);
