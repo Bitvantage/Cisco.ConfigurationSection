@@ -4357,4 +4357,23 @@ public class Tests
     {
         Assert.That(PatchWithFixups("", "a\nexit-address-family\n b\n").Section.ToString(), Is.EqualTo("a\nexit-address-family\n b\n".Replace("\n", Environment.NewLine)));
     }
+
+    [TestCase(" vrf forwarding A\n", " vrf forwarding B\n", " no ip address 10.0.0.1 255.255.255.0\n no vrf forwarding A\ninterface Gi0/1\n vrf forwarding B\n", Description = "The interface is moved to another VRF")]
+    [TestCase("", " vrf forwarding A\n", " no ip address 10.0.0.1 255.255.255.0\ninterface Gi0/1\n vrf forwarding A\n", Description = "The interface is added to a VRF")]
+    [TestCase(" vrf forwarding A\n", "", " no ip address 10.0.0.1 255.255.255.0\n no vrf forwarding A\ninterface Gi0/1\n", Description = "The interface is removed from a VRF")]
+    public void PatchFixupVrf03(string first, string second, string expected)
+    {
+        const string secondary = " ip address 10.0.9.1 255.255.255.0 secondary\n";
+
+        // the address is changed together with the VRF, so the old address is not added again
+        var patch = PatchWithFixups($"interface Gi0/1\n{first} ip address 10.0.0.1 255.255.255.0\n", $"interface Gi0/1\n{second} ip address 10.0.0.2 255.255.255.0\n");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected} ip address 10.0.0.2 255.255.255.0\n".Replace("\n", Environment.NewLine)));
+        Assert.That(patch.AppliedFixups, Is.Empty);
+
+        // the secondary address did not change, but the device removes it, and it has to be after the new address
+        patch = PatchWithFixups($"interface Gi0/1\n{first} ip address 10.0.0.1 255.255.255.0\n{secondary}", $"interface Gi0/1\n{second} ip address 10.0.0.2 255.255.255.0\n{secondary}");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo($"interface Gi0/1\n{expected} ip address 10.0.0.2 255.255.255.0\n{secondary}".Replace("\n", Environment.NewLine)));
+    }
 }
