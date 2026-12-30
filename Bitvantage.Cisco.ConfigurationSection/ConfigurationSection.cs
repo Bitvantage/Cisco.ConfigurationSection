@@ -33,6 +33,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     [GeneratedRegex(@"^[^\s#>]+[#>]\s*(do\s+)?(sh\w*|more)\s", RegexOptions.ExplicitCapture)]
     private static partial Regex ShowCommandRegex { get; }
 
+    // the lines that a device can print before 'Building configuration...', when terminal exec prompt timestamp is configured
+    [GeneratedRegex(@"^(Load for five secs: |Time source is )")]
+    private static partial Regex TimestampRegex { get; }
+
     // the prompt that a device prints after the configuration, such as 'Switch#'
     [GeneratedRegex(@"^[^\s#>]+[#>]$")]
     private static partial Regex PromptRegex { get; }
@@ -1182,6 +1186,14 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(options);
 
+        // a byte order mark is not part of the first command
+        if (configuration.StartsWith('\uFEFF'))
+            configuration = configuration[1..];
+
+        // some programs only write a carriage return at the end of each line
+        if (configuration.Contains('\r') && !configuration.Contains('\n'))
+            configuration = configuration.Replace('\r', '\n');
+
         var root = new ConfigurationSection { _options = options };
 
         // the root is indented less than any line, so it is never closed
@@ -1210,7 +1222,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             // skip the lines that a device prints before the configuration
             if (isHeader)
             {
-                if (line.Command.StartsWith("Building configuration...") || ShowCommandRegex.IsMatch(line.Command))
+                if (line.Command.StartsWith("Building configuration...") || ShowCommandRegex.IsMatch(line.Command) || TimestampRegex.IsMatch(line.Command))
                     continue;
 
                 isHeader = false;

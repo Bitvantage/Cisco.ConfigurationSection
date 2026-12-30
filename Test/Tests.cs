@@ -3570,4 +3570,21 @@ public class Tests
 
             """));
     }
+
+    [Test(Description = "The whole header of a capture is skipped")]
+    public void ParseHeader05()
+    {
+        var configuration = ConfigurationSection.Parse("\uFEFFswitch-1#show running-config\nLoad for five secs: 1%/0%; one minute: 2%; five minutes: 2%\nTime source is NTP, 10:11:12.123 UTC Tue Jan 2 2024\n\nBuilding configuration...\n\nCurrent configuration : 1234 bytes\n!\nhostname test\nend\n");
+
+        Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { "!", "hostname test", "end" }));
+        Assert.That(ConfigurationSection.Parse("\uFEFFhostname test\n")[0].Command, Is.EqualTo("hostname test"));
+    }
+
+    [Test]
+    public void ParseCarriageReturn01()
+    {
+        var configuration = ConfigurationSection.Parse("interface Ethernet1/1\r shutdown\rend\r");
+
+        Assert.That(configuration.ToString(), Is.EqualTo("interface Ethernet1/1\n shutdown\nend\n".Replace("\n", Environment.NewLine)));
+    }
 }
