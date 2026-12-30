@@ -1155,69 +1155,61 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public static ComparisionResult Compare(ConfigurationSection first, ConfigurationSection second)
     {
-        // TODO: can we just use Descendants() instead of the stack?
-        // TODO: can we use Destination.Distinct for simpler effect?
-
-        var stack = new Queue<StackFrame>();
         var mergedSection = new ConfigurationSection();
         var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
-
-        foreach (var child in first.Children().Where(item => !item.Command.StartsWith('!')))
-            stack.Enqueue(new StackFrame(child, mergedSection));
+        var parents = new Queue<(ConfigurationSection Source, ConfigurationSection Destination)>();
 
         // copy the first configuration section
-        while (stack.TryDequeue(out var sourceSection))
-        {
-            var destinationSection = sourceSection.Destination.Add(sourceSection.Source.Line!);
-            matchTypes.Add(destinationSection, SectionMembership.First);
+        parents.Enqueue((first, mergedSection));
 
-            foreach (var child in sourceSection.Source.Children().Where(item => !item.Command.StartsWith('!')))
-                stack.Enqueue(new StackFrame(child, destinationSection));
-        }
-
-        // merge the second configuration section
-        foreach (var child in second.Children().Where(item => !item.Command.StartsWith('!')))
-            stack.Enqueue(new StackFrame(child, mergedSection));
-
-        while (stack.TryDequeue(out var sourceSection))
-        {
-            // find an existing section, in any
-            var destinationSection = sourceSection
-                .Destination
-                .Children()
-                .FirstOrDefault(item => item.Line == sourceSection.Source.Line);
-
-            // if there was no existing section, find the closest matching section, from the top down, to anchor the new section to
-            if (destinationSection == null)
+        while (parents.TryDequeue(out var parent))
+            foreach (var sourceSection in GetCommands(parent.Source))
             {
-                ConfigurationSection? previousSourceSection = sourceSection.Source.PreviousOrDefault();
-                ConfigurationSection? anchorSection = null;
-                if (previousSourceSection != null)
-                    do
-                    {
-                        anchorSection = sourceSection
-                            .Destination
-                            .FirstOrDefault(item => item.Line == previousSourceSection.Line);
+                var destinationSection = parent.Destination.Add(sourceSection.Line!);
+                matchTypes[destinationSection] = SectionMembership.First;
 
-                        previousSourceSection = previousSourceSection.PreviousOrDefault();
-                    } while (previousSourceSection != null && anchorSection == null);
-
-                if (anchorSection == null)
-                    destinationSection = sourceSection.Destination.Add(sourceSection.Source.Line!);
-                else
-                    destinationSection = anchorSection.AddAfterSelf(sourceSection.Source.Line!);
+                parents.Enqueue((sourceSection, destinationSection));
             }
 
-            if (!matchTypes.TryAdd(destinationSection, SectionMembership.Second))
-                matchTypes[destinationSection] = SectionMembership.First | SectionMembership.Second;
+        // merge the second configuration section
+        parents.Enqueue((second, mergedSection));
 
-            foreach (var child in sourceSection.Source.Children().Where(item => !item.Command.StartsWith('!')))
-                stack.Enqueue(new StackFrame(child, destinationSection));
+        while (parents.TryDequeue(out var parent))
+        {
+            ConfigurationSection? previousSection = null;
+
+            foreach (var sourceSection in GetCommands(parent.Source))
+            {
+                // find the matching section
+                // a line can be repeated, so skip the sections that were already matched to an earlier line
+                var destinationSection = parent
+                    .Destination
+                    ._children
+                    .Find(item => item.Line == sourceSection.Line && !matchTypes[item].HasFlag(SectionMembership.Second));
+
+                if (destinationSection != null)
+                    matchTypes[destinationSection] = SectionMembership.First | SectionMembership.Second;
+                else
+                {
+                    // there was no matching section, add the new section after the section that it follows in the second configuration section
+                    destinationSection = previousSection == null
+                        ? parent.Destination.Add(sourceSection.Line!)
+                        : previousSection.AddAfterSelf(sourceSection.Line!);
+
+                    matchTypes[destinationSection] = SectionMembership.Second;
+                }
+
+                parents.Enqueue((sourceSection, destinationSection));
+                previousSection = destinationSection;
+            }
         }
 
         return new ComparisionResult(new ComparisionContext(mergedSection, matchTypes));
+
+        // the children that are not comments
+        static IEnumerable<ConfigurationSection> GetCommands(ConfigurationSection section)
+        {
+            return section._children.Where(item => !item.Command.StartsWith('!'));
+        }
     }
-
-    record StackFrame(ConfigurationSection Source, ConfigurationSection Destination);
-
 }

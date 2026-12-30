@@ -2138,4 +2138,57 @@ public class Tests
         configuration = ConfigurationSection.Parse("macro name TEST\nvlan 10\n");
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "macro name TEST", "vlan 10" }));
     }
+
+    [Test(Description = "Lines can be repeated, such as exit-address-family")]
+    public void CompareRepeatedLines01()
+    {
+        var firstText = """
+            router bgp 1
+             address-family ipv4
+              network 1.0.0.0
+             exit-address-family
+             !
+             address-family ipv6
+              network 2::/16
+             exit-address-family
+            """;
+
+        var secondText = """
+            router bgp 1
+             address-family ipv4
+              network 1.0.0.0
+             exit-address-family
+             !
+             address-family ipv6
+              network 2::/16
+             exit-address-family
+             !
+             address-family vpnv4
+              neighbor 1.1.1.1 activate
+             exit-address-family
+            """;
+
+        var first = ConfigurationSection.Parse(firstText);
+        var second = ConfigurationSection.Parse(secondText);
+
+        // a configuration is the same as itself
+        Assert.That(ConfigurationSection.Compare(first, first).Differences().Section, Is.Empty);
+        Assert.That(ConfigurationSection.Compare(first, first).Patch().Section, Is.Empty);
+
+        var expected = """
+            router bgp 1
+             address-family vpnv4
+              neighbor 1.1.1.1 activate
+             exit-address-family
+
+            """;
+
+        Assert.That(ConfigurationSection.Compare(first, second).UniqueToSecond().Section.ToString(), Is.EqualTo(expected));
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().Section.ToString(), Is.EqualTo(expected));
+
+        // nothing is common when one side is empty
+        var addedToEmpty = ConfigurationSection.Compare(new ConfigurationSection(), second);
+        Assert.That(addedToEmpty.CommonToBoth().Section, Is.Empty);
+        Assert.That(addedToEmpty.Merged.Section.Descendants().Select(item => item.Line), Is.EqualTo(second.Descendants().Select(item => item.Line).Where(item => item != "!")));
+    }
 }
