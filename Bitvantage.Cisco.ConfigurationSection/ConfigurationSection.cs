@@ -863,11 +863,17 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public void RemoveSelf()
     {
+        if (Parent == null)
+            throw new InvalidOperationException("A section without a parent cannot be removed");
+
         Parent.TryRemove(this);
     }
 
     public ConfigurationSection Replace(ConfigurationSection section)
     {
+        if (Parent == null)
+            throw new InvalidOperationException("A section without a parent cannot be replaced");
+
         // insert the new section first, so that it lines up with this one
         Parent.Insert(GetSiblingIndex(), section);
         RemoveSelf();
@@ -892,6 +898,9 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     public ConfigurationSection Replace(string line, int additionalIndention, bool keepChildren)
     {
+        if (Parent == null)
+            throw new InvalidOperationException("A section without a parent cannot be replaced");
+
         // keep the parent, it is cleared when this node is removed
         var parent = Parent;
 

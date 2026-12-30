@@ -1978,4 +1978,14 @@ public class Tests
         Assert.Throws<IndexOutOfRangeException>(() => clone.AddAfterSelf("z"));
         Assert.That(configuration.Count, Is.EqualTo(2));
     }
+
+    [Test]
+    public void Root01()
+    {
+        var configuration = ConfigurationSection.Parse("a\n");
+
+        Assert.Throws<InvalidOperationException>(() => configuration.RemoveSelf());
+        Assert.Throws<InvalidOperationException>(() => configuration.Replace("b"));
+        Assert.Throws<InvalidOperationException>(() => configuration.Replace(ConfigurationSection.Parse("b")));
+    }
 }
