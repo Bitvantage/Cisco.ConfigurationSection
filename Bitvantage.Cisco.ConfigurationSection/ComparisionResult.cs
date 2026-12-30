@@ -74,9 +74,9 @@ namespace Bitvantage.Cisco
                 .Where(item => Merged.SectionMatch[item] == SectionMembership.First || sectionsToMove.Contains(item))
                 .Reverse();
 
-            var result = new ConfigurationSection();
-            var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
-            var sectionHistory = new Dictionary<ConfigurationSection, ConfigurationSection>();
+            var patch = new ConfigurationSection();
+            var memberships = new Dictionary<ConfigurationSection, SectionMembership>();
+            var patchSections = new Dictionary<ConfigurationSection, ConfigurationSection>();
             var removedGroups = new HashSet<string>();
             foreach (var section in sections)
             {
@@ -95,28 +95,28 @@ namespace Bitvantage.Cisco
                 }
 
                 // ensure that the context is correct by rendering parent nodes
-                var parent = result;
+                var parent = patch;
                 foreach (var ancestor in section.Ancestors())
                 {
-                    if (!sectionHistory.TryGetValue(ancestor, out var historicParent))
+                    if (!patchSections.TryGetValue(ancestor, out var existingParent))
                     {
                         parent = parent.Add(ancestor.Line!);
-                        sectionHistory.Add(ancestor, parent);
+                        patchSections.Add(ancestor, parent);
 
                         // the parent can be in both, even if the command that is removed is not
-                        matchTypes[parent] = Merged.SectionMatch[ancestor];
+                        memberships[parent] = Merged.SectionMatch[ancestor];
                     }
                     else
-                        parent = historicParent;
+                        parent = existingParent;
                 }
 
                 var sectionToRemove = parent.Add(removalCommand);
-                matchTypes[sectionToRemove] = SectionMembership.First;
+                memberships[sectionToRemove] = SectionMembership.First;
             }
 
             // add sections that are unique to the second ConfigurationSection
             // the commands that remove something have to come first, so start again with new parents
-            sectionHistory.Clear();
+            patchSections.Clear();
             sections = Merged
                 .Section
                 .Descendants()
@@ -125,22 +125,22 @@ namespace Bitvantage.Cisco
             foreach (var section in sections)
             {
                 // ensure that the context is correct by rendering parent nodes
-                var parent = result;
+                var parent = patch;
                 foreach (var ancestor in section.AncestorsAndSelf())
                 {
-                    if (!sectionHistory.TryGetValue(ancestor, out var historicParent))
+                    if (!patchSections.TryGetValue(ancestor, out var existingParent))
                     {
                         parent = parent.Add(ancestor.Line!);
-                        sectionHistory.Add(ancestor, parent);
+                        patchSections.Add(ancestor, parent);
 
-                        matchTypes[parent] = ancestor == section ? SectionMembership.Second : Merged.SectionMatch[ancestor];
+                        memberships[parent] = ancestor == section ? SectionMembership.Second : Merged.SectionMatch[ancestor];
                     }
                     else
-                        parent = historicParent;
+                        parent = existingParent;
                 }
             }
 
-            return new ComparisionContext(result, matchTypes);
+            return new ComparisionContext(patch, memberships);
         }
 
         /// <summary>
@@ -209,10 +209,10 @@ namespace Bitvantage.Cisco
         /// <summary>
         /// Creates a configuration from the sections with one of the memberships, and the ancestors that are needed to give them context
         /// </summary>
-        private ComparisionContext GenerateDeltaSection(params SectionMembership[] mask)
+        private ComparisionContext GenerateDeltaSection(params SectionMembership[] includedMemberships)
         {
             var mergedSection = new ConfigurationSection();
-            var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
+            var memberships = new Dictionary<ConfigurationSection, SectionMembership>();
 
             // construct a new ConfigurationSection that contains the matched nodes and ancestors
             var sectionMapping = new Dictionary<ConfigurationSection, ConfigurationSection> { [Merged.Section] = mergedSection };
@@ -220,7 +220,7 @@ namespace Bitvantage.Cisco
 
             foreach (var sourceSection in Merged.Section.Descendants())
             {
-                if (Array.IndexOf(mask, Merged.SectionMatch[sourceSection]) < 0)
+                if (Array.IndexOf(includedMemberships, Merged.SectionMatch[sourceSection]) < 0)
                     continue;
 
                 // find the closest ancestor that is already in the results
@@ -237,11 +237,11 @@ namespace Bitvantage.Cisco
                 {
                     parent = parent.Add(missingSection.Line!);
                     sectionMapping[missingSection] = parent;
-                    matchTypes[parent] = Merged.SectionMatch[missingSection];
+                    memberships[parent] = Merged.SectionMatch[missingSection];
                 }
             }
 
-            return new ComparisionContext(mergedSection, matchTypes);
+            return new ComparisionContext(mergedSection, memberships);
         }
     }
 }

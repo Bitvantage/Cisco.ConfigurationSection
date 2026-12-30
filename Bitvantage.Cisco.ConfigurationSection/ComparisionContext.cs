@@ -44,8 +44,8 @@ namespace Bitvantage.Cisco
 
             foreach (var section in Section.Descendants())
             {
-                var type = SectionMatch[section];
-                var linePrefix = type switch
+                var membership = SectionMatch[section];
+                var linePrefix = membership switch
                 {
                     SectionMembership.First => '<',
                     SectionMembership.Second => '>',

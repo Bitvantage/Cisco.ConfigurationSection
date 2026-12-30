@@ -22,7 +22,7 @@ namespace Bitvantage.Cisco;
 ///     It is a list of its children. Sections are always copied when they are added, so a section only ever belongs to one parent.
 ///     Use <see cref="Parse(string)" /> to read a configuration, and <see cref="ToString" /> to write it.
 /// </remarks>
-[DebuggerDisplay("{DebugHelper,nq}")]
+[DebuggerDisplay("{DebuggerText,nq}")]
 public partial class ConfigurationSection : IList<ConfigurationSection>
 {
     // the line that a device prints before the configuration, for the running and startup configuration
@@ -126,7 +126,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
     }
 
-    private string DebugHelper
+    private string DebuggerText
     {
         get
         {
@@ -218,14 +218,14 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             if (IsRoot)
                 return @"\";
 
-            var sb = new StringBuilder();
+            var path = new StringBuilder();
             foreach (var section in AncestorsAndSelf())
             {
-                sb.Append(@"\");
-                sb.Append(section.Command);
+                path.Append(@"\");
+                path.Append(section.Command);
             }
 
-            return sb.ToString();
+            return path.ToString();
         }
     }
 
@@ -884,7 +884,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
         var matches = new List<ConfigurationSection>();
 
-        FindChildren(commands, 0, _children, matches);
+        FindPath(commands, 0, _children, matches);
 
         return matches.ToArray();
     }
@@ -893,18 +893,18 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     ///     Finds the sections that match the rest of a path
     /// </summary>
     /// <param name="commands">The command for each level of the path</param>
-    /// <param name="startIndex">The level that the sections are compared with</param>
+    /// <param name="level">The level that the sections are compared with</param>
     /// <param name="sections">The sections to compare</param>
     /// <param name="matches">The sections that match the last command are added to this list</param>
-    private void FindChildren(string[] commands, int startIndex, List<ConfigurationSection> sections, List<ConfigurationSection> matches)
+    private void FindPath(string[] commands, int level, List<ConfigurationSection> sections, List<ConfigurationSection> matches)
     {
         foreach (var section in sections)
-            if (commands[startIndex] == section.Command)
+            if (commands[level] == section.Command)
             {
-                if (startIndex == commands.Length - 1)
+                if (level == commands.Length - 1)
                     matches.Add(section);
                 else
-                    FindChildren(commands, startIndex + 1, section._children, matches);
+                    FindPath(commands, level + 1, section._children, matches);
             }
     }
 
@@ -1012,12 +1012,12 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <returns>The matches of every level, for each section that matches the last pattern</returns>
     public SectionMatchGroup[] Match([StringSyntax(StringSyntaxAttribute.Regex)] params string[] patterns)
     {
-        var regex = patterns
+        var regularExpressions = patterns
             // these are only used once, so compiling them would take longer than matching them
             .Select(item => new Regex(item))
             .ToArray();
 
-        var matches = SearchChildren(regex, _children);
+        var matches = SearchChildren(regularExpressions, _children);
 
         return matches;
     }
@@ -1481,29 +1481,29 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         List<SectionMatchGroup> matches = new();
 
         // the matches of the levels above the current section
-        var matchHistory = new Stack<SectionMatch>();
+        var matchedPath = new Stack<SectionMatch>();
 
         // the stack returns the last section first, so sections are added in reverse to search them in the order of the configuration
-        var searchStack = new Stack<(ConfigurationSection Section, int Depth)>(sections.Select(section => (item: section, 0)).Reverse());
+        var sectionsToSearch = new Stack<(ConfigurationSection Section, int Depth)>(sections.Select(section => (item: section, 0)).Reverse());
 
-        while (searchStack.TryPop(out var current))
+        while (sectionsToSearch.TryPop(out var current))
         {
             // remove the matches that belong to a section that was searched before this one
-            while (matchHistory.Count > current.Depth)
-                matchHistory.Pop();
+            while (matchedPath.Count > current.Depth)
+                matchedPath.Pop();
 
             var match = patterns[current.Depth].Match(current.Section.Command);
             if (match.Success)
             {
-                matchHistory.Push(new SectionMatch(match, current.Section));
+                matchedPath.Push(new SectionMatch(match, current.Section));
 
                 // if the maximum depth has been reached, add the history to the match list
                 if (current.Depth == patterns.Length - 1)
-                    matches.Add(new SectionMatchGroup(matchHistory.Reverse().ToArray()));
+                    matches.Add(new SectionMatchGroup(matchedPath.Reverse().ToArray()));
                 // otherwise push any children onto the stack
                 else
                     foreach (var child in current.Section.Children().Reverse())
-                        searchStack.Push((child, current.Depth + 1));
+                        sectionsToSearch.Push((child, current.Depth + 1));
             }
         }
 
@@ -1704,27 +1704,27 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     public static ComparisionResult Compare(ConfigurationSection first, ConfigurationSection second)
     {
         var mergedSection = new ConfigurationSection();
-        var matchTypes = new Dictionary<ConfigurationSection, SectionMembership>();
-        var parents = new Queue<(ConfigurationSection Source, ConfigurationSection Destination)>();
+        var memberships = new Dictionary<ConfigurationSection, SectionMembership>();
+        var sectionsToMerge = new Queue<(ConfigurationSection Source, ConfigurationSection Destination)>();
 
         // copy the first configuration section, which marks everything as unique to it
         // a section is marked again when it is also found in the second one
-        parents.Enqueue((first, mergedSection));
+        sectionsToMerge.Enqueue((first, mergedSection));
 
-        while (parents.TryDequeue(out var parent))
+        while (sectionsToMerge.TryDequeue(out var parent))
             foreach (var sourceSection in GetCommands(parent.Source))
             {
                 var destinationSection = parent.Destination.Add(sourceSection.Line!);
-                matchTypes[destinationSection] = SectionMembership.First;
+                memberships[destinationSection] = SectionMembership.First;
 
                 if (sourceSection._children.Count > 0)
-                    parents.Enqueue((sourceSection, destinationSection));
+                    sectionsToMerge.Enqueue((sourceSection, destinationSection));
             }
 
         // merge the second configuration section
-        parents.Enqueue((second, mergedSection));
+        sectionsToMerge.Enqueue((second, mergedSection));
 
-        while (parents.TryDequeue(out var parent))
+        while (sectionsToMerge.TryDequeue(out var parent))
         {
             var sourceSections = GetCommands(parent.Source).ToList();
             var matchingIndexes = FindMatchingIndexes(parent.Source, sourceSections, parent.Destination);
@@ -1735,10 +1735,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
                 {
                     var matchingSection = parent.Destination._children[matchingIndexes[sourceIndex]];
-                    matchTypes[matchingSection] = SectionMembership.Both;
+                    memberships[matchingSection] = SectionMembership.Both;
 
                     if (sourceSections[sourceIndex]._children.Count > 0)
-                        parents.Enqueue((sourceSections[sourceIndex], matchingSection));
+                        sectionsToMerge.Enqueue((sourceSections[sourceIndex], matchingSection));
                 }
 
                 continue;
@@ -1761,7 +1761,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                 if (matchingIndexes[sourceIndex] >= 0)
                 {
                     destinationNode = destinationNodes[matchingIndexes[sourceIndex]];
-                    matchTypes[destinationNode.Value] = SectionMembership.Both;
+                    memberships[destinationNode.Value] = SectionMembership.Both;
                 }
                 else
                 {
@@ -1782,13 +1782,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
                     else
                         destinationNode = destinationSections.AddLast(newSection);
 
-                    matchTypes[newSection] = SectionMembership.Second;
+                    memberships[newSection] = SectionMembership.Second;
                 }
 
                 previousNode = destinationNode;
 
                 if (sourceSection._children.Count > 0)
-                    parents.Enqueue((sourceSection, destinationNode.Value));
+                    sectionsToMerge.Enqueue((sourceSection, destinationNode.Value));
 
                 if (group != null)
                     previousGroupNodes[group] = destinationNode;
@@ -1798,7 +1798,7 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
             parent.Destination._children.AddRange(destinationSections);
         }
 
-        return new ComparisionResult(new ComparisionContext(mergedSection, matchTypes));
+        return new ComparisionResult(new ComparisionContext(mergedSection, memberships));
 
         // the children that are not comments
         static IEnumerable<ConfigurationSection> GetCommands(ConfigurationSection section)

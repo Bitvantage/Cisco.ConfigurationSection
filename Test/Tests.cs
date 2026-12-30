@@ -655,7 +655,7 @@ public class Tests
 
         Assert.Throws<KeyNotFoundException>(() =>
         {
-            var value = configuration["DOES NOT EXIST"];
+            var missingSection = configuration["DOES NOT EXIST"];
         });
     }
 
@@ -2434,11 +2434,11 @@ public class Tests
     [TestCase("hostname router1\nvlan 10\n name Test\n", "Configuration of router1, top level commands: 2")]
     [TestCase("vlan 10\n name Test\n", "Configuration, top level commands: 1")]
     [TestCase("", "Configuration, top level commands: 0")]
-    public void DebugHelper01(string text, string expected)
+    public void DebuggerText01(string text, string expected)
     {
-        var debugHelper = typeof(ConfigurationSection).GetProperty("DebugHelper", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var debuggerText = typeof(ConfigurationSection).GetProperty("DebuggerText", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-        Assert.That(debugHelper.GetValue(ConfigurationSection.Parse(text)), Is.EqualTo(expected));
+        Assert.That(debuggerText.GetValue(ConfigurationSection.Parse(text)), Is.EqualTo(expected));
     }
 
     [Test(Description = "Comments are kept unless they are removed by an option")]
