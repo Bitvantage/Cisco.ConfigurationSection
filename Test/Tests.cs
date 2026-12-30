@@ -3375,4 +3375,15 @@ public class Tests
 
         Assert.That(configuration, Has.Count.EqualTo(4));
     }
+
+    [TestCase(-1)]
+    [TestCase(2)]
+    public void InsertInvalid01(int index)
+    {
+        var configuration = ConfigurationSection.Parse("a\n");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => configuration.Insert(index, ConfigurationSection.Parse("b\nend\n")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => configuration.Insert(index, "b"));
+        Assert.That(configuration.ToString(), Is.EqualTo("a" + Environment.NewLine));
+    }
 }

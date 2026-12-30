@@ -582,6 +582,10 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     /// <param name="sectionClones">The copies to add. End commands are removed from the list, since they are not added at the index</param>
     private void InsertClones(int index, List<ConfigurationSection> sectionClones)
     {
+        // check this first, so that nothing is added when it is not valid
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, _children.Count);
+
         if (sectionClones.Count > 0)
             ThrowIfComment();
 
