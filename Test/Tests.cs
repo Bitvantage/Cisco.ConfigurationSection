@@ -2541,4 +2541,33 @@ public class Tests
         Assert.That(configuration["a"].Add(source), Is.SameAs(configuration["a"]));
         Assert.That(configuration.Contains("a", "x", "x.1"), Is.True);
     }
+
+    [Test]
+    public void TryAdd01()
+    {
+        var configuration = ConfigurationSection.Parse("a\n a.1\nend\n");
+
+        Assert.That(configuration.TryAdd("a"), Is.False);
+        Assert.That(configuration.TryAdd("a", out var existingSection), Is.False);
+        Assert.That(existingSection, Is.SameAs(configuration["a"]));
+
+        Assert.That(configuration.TryAdd("b", out var newSection), Is.True);
+        Assert.That(newSection, Is.SameAs(configuration["b"]));
+
+        Assert.That(configuration.TryAdd("end"), Is.False);
+        Assert.That(configuration.ToString(), Is.EqualTo("a\n a.1\nb\nend\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [Test]
+    public void TryAdd02()
+    {
+        var configuration = ConfigurationSection.Parse("a\n a.1\n");
+        var source = ConfigurationSection.Parse("a\n a.2\nb\n b.1\n");
+
+        Assert.That(configuration.TryAdd(source["a"], out var existingSection), Is.False);
+        Assert.That(existingSection, Is.SameAs(configuration["a"]));
+        Assert.That(configuration.TryAdd(source["b"]), Is.True);
+        Assert.That(configuration.ToString(), Is.EqualTo("a\n a.1\nb\n b.1\n".Replace("\n", Environment.NewLine)));
+        Assert.Throws<ArgumentException>(() => configuration.TryAdd(source));
+    }
 }

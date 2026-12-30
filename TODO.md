@@ -7,7 +7,6 @@
 * Have some sort of collection of fixups that the user can add stuff to. Call them all on Parse and ToString
 * Might be useful to have packages of fixups and somehow bundle them so that the user could specify their platform and code and have them installed automatically
 * Would be great to somehow extract the command syntax automatically by just fuzzing the parser
-* Need TryAdd()
 * When adding a ConfigurationSection to another ConfigurationSection, should this automaticly create any parent objects
 * Add XML comments to the public types and members
 * Add code comments where the intent is not obvious

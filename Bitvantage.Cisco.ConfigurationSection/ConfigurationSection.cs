@@ -655,7 +655,9 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
     private ConfigurationSection? FindByLine(string line)
     {
-        return _children.Find(item => item.Line == line);
+        var normalizedLine = NormalizeLineEndings(line);
+
+        return _children.Find(item => item.Line == normalizedLine);
     }
 
     /// <param name="additionalIndention">The new <see cref="AdditionalChildIndention" /> of this section, which applies to all of its children</param>
@@ -1181,6 +1183,56 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         }
 
         return output.ToString();
+    }
+
+    /// <summary>
+    ///     Adds a command, unless there already is a child with the same command
+    /// </summary>
+    /// <returns>True if the command was added</returns>
+    public bool TryAdd(string line)
+    {
+        return TryAdd(line, out _);
+    }
+
+    /// <summary>
+    ///     Adds a command, unless there already is a child with the same command
+    /// </summary>
+    /// <param name="line">The command to add</param>
+    /// <param name="section">The new section, or the existing one if nothing was added</param>
+    /// <returns>True if the command was added</returns>
+    public bool TryAdd(string line, out ConfigurationSection section)
+    {
+        var existingSection = FindByLine(line);
+        section = existingSection ?? Add(line);
+
+        return existingSection == null;
+    }
+
+    /// <summary>
+    ///     Adds a copy of a section and its children, unless there already is a child with the same command
+    /// </summary>
+    /// <returns>True if the section was added</returns>
+    public bool TryAdd(ConfigurationSection section)
+    {
+        return TryAdd(section, out _);
+    }
+
+    /// <summary>
+    ///     Adds a copy of a section and its children, unless there already is a child with the same command
+    /// </summary>
+    /// <param name="section">The section to copy</param>
+    /// <param name="newSection">The new section, or the existing one if nothing was added</param>
+    /// <returns>True if the section was added</returns>
+    /// <exception cref="ArgumentException">The section is a root, which does not have a command</exception>
+    public bool TryAdd(ConfigurationSection section, out ConfigurationSection newSection)
+    {
+        if (section.IsRoot)
+            throw new ArgumentException("A root does not have a command", nameof(section));
+
+        var existingSection = FindByLine(section.Line!);
+        newSection = existingSection ?? Add(section);
+
+        return existingSection == null;
     }
 
     public bool TryGet(string command, [NotNullWhen(true)] out ConfigurationSection? section)
