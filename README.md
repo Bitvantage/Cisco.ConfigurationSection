@@ -365,6 +365,8 @@ The MoveUnder() method only moves a single line by default. The lines below it k
 line.MoveUnder(policyMap, withChildren: true);
 ```
 
+The Remove() method also only removes a single line by default. The lines below it stay in the configuration, and can become the children of the node before it. Set withChildren to true to remove those lines too.
+
 A line can only move to a node that is still open, since any other move changes the order of the configuration. The OnParsed() method can make those changes.
 
 ### Changing the Whole Configuration

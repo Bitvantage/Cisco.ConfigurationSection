@@ -1259,16 +1259,16 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
 
                 var lineContext = fixupState.ApplyToLine(openSections, linePosition, indentionLevel, command);
 
-                command = lineContext.Command;
-                indentionLevel = lineContext.IndentionLevel;
-                parentIndex = lineContext.ParentIndex;
-                isMoved = lineContext.IsMoved;
-
-                if (lineContext.IsRemoved)
+                if (lineContext == null || lineContext.IsRemoved)
                 {
                     position = Math.Max(position, sourceTextEndPosition);
                     continue;
                 }
+
+                command = lineContext.Command;
+                indentionLevel = lineContext.IndentionLevel;
+                parentIndex = lineContext.ParentIndex;
+                isMoved = lineContext.IsMoved;
             }
 
             if (options.RemoveComments && StartsWithCommentCharacter(command))

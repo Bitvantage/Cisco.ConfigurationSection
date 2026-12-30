@@ -26,7 +26,7 @@ public abstract class ConfigurationFixup
     ///     Called for each line before it is added to the configuration. Use it when the indent level of a line is wrong, since that also decides which section the lines after it belong to.
     /// </summary>
     /// <remarks>
-    ///     It is called for comments, but not for blank lines, the text of banners and macros, or anything after the end command
+    ///     It is called for comments, but not for blank lines, the text of banners and macros, the lines below a line that was removed with its children, or anything after the end command
     /// </remarks>
     /// <param name="line">The line, what was parsed before it, and the text that is not parsed yet</param>
     public virtual void OnLine(LineContext line)

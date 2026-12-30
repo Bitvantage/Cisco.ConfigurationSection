@@ -3617,4 +3617,24 @@ public class Tests
         var replace = new TestFixup(line => { if (line.Command == command) line.Replace("ip routing"); });
         Assert.That(ParseWithFixups(text, replace).Select(section => section.Line), Is.EqualTo(new[] { "hostname a", "ip routing", "vlan 10", "end" }));
     }
+
+    [TestCase(false, "interface A\n mtu 9216\n shutdown\n! note\n  nested\n certificate 01\n  30820001\n  \tquit\nvlan 10\n name test\n", 1)]
+    [TestCase(true, "interface A\n mtu 9216\nvlan 10\n name test\n", 1)]
+    public void FixupRemoveChildren01(bool withChildren, string expected, int changeCount)
+    {
+        var lineCount = 0;
+        var fixup = new TestFixup(line =>
+        {
+            lineCount++;
+
+            if (line.Command == "interface B")
+                line.Remove(withChildren);
+        });
+
+        var configuration = ParseWithFixups("interface A\n mtu 9216\ninterface B\n shutdown\n! note\n  nested\n certificate 01\n  30820001\n  \tquit\nvlan 10\n name test\n", fixup);
+
+        Assert.That(configuration.ToString(), Is.EqualTo(ConfigurationSection.Parse(expected).ToString()));
+        Assert.That(configuration.AppliedFixups, Has.Count.EqualTo(changeCount));
+        Assert.That(lineCount, Is.EqualTo(withChildren ? 5 : 11));
+    }
 }

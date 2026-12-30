@@ -18,6 +18,11 @@ internal class FixupState
     private readonly Stack<ShiftedBlock> _shiftedBlocks = new();
 
     /// <summary>
+    ///     The indent level of the line that was removed together with the lines below it, or null if the current line is not one of them
+    /// </summary>
+    private int? _removedIndentionLevel;
+
+    /// <summary>
     ///     The whitespace that this configuration uses for each level
     /// </summary>
     private readonly string _defaultIndention;
@@ -43,10 +48,17 @@ internal class FixupState
     /// <summary>
     ///     Lets every fixup change the line at a position
     /// </summary>
-    public LineContext ApplyToLine(List<OpenSection> openSections, int position, int indentionLevel, string command)
+    /// <returns>The line with the changes, or null if it was removed together with the line above it</returns>
+    public LineContext? ApplyToLine(List<OpenSection> openSections, int position, int indentionLevel, string command)
     {
         while (Lines[LineIndex].Position < position)
             LineIndex++;
+
+        // the removed lines also end at the first line that is not indented more
+        if (indentionLevel > _removedIndentionLevel)
+            return null;
+
+        _removedIndentionLevel = null;
 
         // a block ends at the first line that is not indented more than the line that it was moved with
         while (_shiftedBlocks.TryPeek(out var shiftedBlock) && indentionLevel <= shiftedBlock.IndentionLevel)
@@ -65,6 +77,9 @@ internal class FixupState
             if (context.IsRemoved)
                 break;
         }
+
+        if (context.RemovesChildren)
+            _removedIndentionLevel = indentionLevel;
 
         // a block also ends when a line in it is moved out of it
         while (_shiftedBlocks.TryPeek(out var openBlock) && context.IndentionLevel <= openBlock.ShiftedIndentionLevel)

@@ -50,6 +50,11 @@ public class LineContext
     internal bool IsRemoved { get; private set; }
 
     /// <summary>
+    ///     True if the lines below this one that are indented more are also removed
+    /// </summary>
+    internal bool RemovesChildren { get; private set; }
+
+    /// <summary>
     ///     Every line of the text that is being parsed, including blank lines and lines that were already parsed
     /// </summary>
     public IReadOnlyList<SourceLine> Lines => _state.Lines;
@@ -185,16 +190,21 @@ public class LineContext
     }
 
     /// <summary>
-    ///     Leaves the line out of the configuration. The fixups after this one are not called for the line.
+    ///     Leaves the line out of the configuration. The fixups after this one are not called for the line. The text of a banner or macro is always removed with it.
     /// </summary>
-    public void Remove()
+    /// <param name="withChildren">
+    ///     True to also leave out the lines below this one that are indented more. The fixups are not called for them.
+    ///     False if only this line is wrong. The lines below it are parsed as if the device had never written this line, so they can become the children of the section before it.
+    /// </param>
+    public void Remove(bool withChildren = false)
     {
         if (IsRemoved)
             return;
 
         IsRemoved = true;
+        RemovesChildren = withChildren;
 
-        Record("removed");
+        Record(withChildren ? "removed with the lines below it" : "removed");
     }
 
     /// <summary>
