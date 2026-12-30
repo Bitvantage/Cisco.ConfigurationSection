@@ -720,7 +720,7 @@ public class ConfigurationSection : IList<ConfigurationSection>
                 previousNode = new SectionText(0, bannerNode);
 
                 var parentSection = stack.Peek().Section;
-                parentSection._children.Add(new ConfigurationSection(parentSection, currentBanner.ToString(), 0));
+                parentSection._children.Add(bannerNode);
                 configState = ConfigState.Config;
             }
             else

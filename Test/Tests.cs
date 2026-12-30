@@ -1693,4 +1693,12 @@ public class Tests
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "hostname x", banner, "interface Gi0/1", "end" }));
         Assert.That(configuration.Contains("interface Gi0/1", "shutdown"), Is.True);
     }
+
+    [Test(Description = "Indented lines that directly follow a banner are kept")]
+    public void Banner07()
+    {
+        var configuration = ConfigurationSection.Parse("banner motd ^\nline 1\n^\n child\nhostname x\n");
+
+        Assert.That(configuration.Descendants().Select(item => item.Command), Is.EqualTo(new[] { "banner motd ^", "child", "hostname x" }));
+    }
 }
