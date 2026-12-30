@@ -2570,4 +2570,39 @@ public class Tests
         Assert.That(configuration.ToString(), Is.EqualTo("a\n a.1\nb\n b.1\n".Replace("\n", Environment.NewLine)));
         Assert.Throws<ArgumentException>(() => configuration.TryAdd(source));
     }
+
+    [Test(Description = "A section can be copied to another configuration together with its ancestors")]
+    public void AddWithAncestors01()
+    {
+        var source = ConfigurationSection.Parse("""
+            router bgp 65000
+              bgp log-neighbor-changes
+              address-family ipv4
+                network 10.0.0.0
+                network 10.1.0.0
+              address-family ipv6
+                network 2001:db8::/32
+            """);
+
+        var configuration = ConfigurationSection.Parse("hostname test\nend\n");
+
+        var newSection = configuration.AddWithAncestors(source["router bgp 65000"]["address-family ipv4"]["network 10.1.0.0"]);
+        configuration.AddWithAncestors(source["router bgp 65000"]["address-family ipv6"]);
+        configuration.AddWithAncestors(source["router bgp 65000"]["address-family ipv4"]["network 10.0.0.0"]);
+
+        Assert.That(newSection.Path, Is.EqualTo(@"\router bgp 65000\address-family ipv4\network 10.1.0.0"));
+        Assert.That(configuration.ToString(), Is.EqualTo("""
+            hostname test
+            router bgp 65000
+              address-family ipv4
+                network 10.1.0.0
+                network 10.0.0.0
+              address-family ipv6
+                network 2001:db8::/32
+            end
+
+            """));
+
+        Assert.Throws<InvalidOperationException>(() => newSection.AddWithAncestors(source["router bgp 65000"]));
+    }
 }

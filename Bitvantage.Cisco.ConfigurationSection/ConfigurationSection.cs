@@ -482,6 +482,28 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
         InsertClones(GetAppendIndex(), sectionClones);
     }
 
+    /// <summary>
+    ///     Adds a copy of a section to the same place that it has in its own configuration.
+    ///     The ancestors of the section that are missing are added without their other children.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="Add(ConfigurationSection)" /> never adds ancestors, since the section can be added to any parent
+    /// </remarks>
+    /// <returns>The new copy of the section. If the section is a root its children are added instead, and this section is returned</returns>
+    /// <exception cref="InvalidOperationException">This section is not a root. The first ancestor is a top level command, so it can only be added to a root</exception>
+    public ConfigurationSection AddWithAncestors(ConfigurationSection section)
+    {
+        if (!IsRoot)
+            throw new InvalidOperationException("Ancestors can only be added to a root");
+
+        var parent = this;
+
+        foreach (var ancestor in section.Ancestors())
+            parent = parent.FindByLine(ancestor.Line!) ?? parent.InsertSection(parent.GetAppendIndex(), ancestor.CloneWithoutChildren(parent));
+
+        return parent.Add(section);
+    }
+
     public IEnumerable<ConfigurationSection> Ancestors()
     {
         var stack = new Stack<ConfigurationSection>();
