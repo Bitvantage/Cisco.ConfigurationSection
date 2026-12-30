@@ -11,12 +11,11 @@ namespace Bitvantage.Cisco;
 
 /// <summary>
 ///     Removes a numbered access list and adds all of it again when an entry is removed.
-///     On IOS, 'no access-list 10 permit any' removes every entry of access list 10.
+///     On IOS, 'no access-list 10 permit any' removes every entry of access list 10, even if the entry has a sequence number.
 /// </summary>
 public partial class NumberedAccessListFixup : PatchFixup
 {
-    // an entry with a sequence number can be removed on its own
-    [GeneratedRegex(@"^(?<name>access-list \d+ )\D")]
+    [GeneratedRegex(@"^(?<name>access-list \d+ )")]
     private static partial Regex EntryRegex { get; }
 
     /// <inheritdoc />

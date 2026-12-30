@@ -4439,4 +4439,12 @@ public class Tests
 
             """));
     }
+
+    [Test(Description = "The sequence number of an entry does not matter when it is removed from a numbered access list")]
+    public void PatchFixupNumberedAccessList01()
+    {
+        var patch = PatchWithFixups("access-list 10 10 permit 10.0.0.1\naccess-list 10 20 permit 10.0.0.2\naccess-list 100 permit ip any any\n", "access-list 10 10 permit 10.0.0.1\naccess-list 100 permit ip any any\n");
+
+        Assert.That(patch.Section.ToString(), Is.EqualTo("no access-list 10\naccess-list 10 10 permit 10.0.0.1\n".Replace("\n", Environment.NewLine)));
+    }
 }
