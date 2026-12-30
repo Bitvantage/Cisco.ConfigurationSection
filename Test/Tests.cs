@@ -3587,4 +3587,19 @@ public class Tests
 
         Assert.That(configuration.ToString(), Is.EqualTo("interface Ethernet1/1\n shutdown\nend\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "The top level is not always at the start of the line")]
+    public void FixupMoveUnder20()
+    {
+        var fixup = new TestFixup(line =>
+        {
+            if (line.Command == "hostname test")
+                line.MoveUnder(line.Root);
+        });
+
+        var configuration = ParseWithFixups("  vlan 10\n    hostname test\n  vlan 20\n    name test\n", fixup);
+
+        Assert.That(configuration.Select(section => section.Command), Is.EqualTo(new[] { "vlan 10", "hostname test", "vlan 20" }));
+        Assert.That(configuration.Contains("vlan 20", "name test"), Is.True);
+    }
 }

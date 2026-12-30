@@ -141,7 +141,8 @@ public class LineContext
         if (newParentIndex == ParentIndex)
             return;
 
-        var newIndentionLevel = parent.IsRoot ? 0 : _openSections[newParentIndex].IndentionLevel + _state.GetChildIndention(parent).Length;
+        // the top level commands are usually not indented, but the whole configuration can be
+        var newIndentionLevel = parent.IsRoot ? _openSections[1].IndentionLevel : _openSections[newParentIndex].IndentionLevel + _state.GetChildIndention(parent).Length;
 
         if (withChildren)
             ChildShift += newIndentionLevel - IndentionLevel;
