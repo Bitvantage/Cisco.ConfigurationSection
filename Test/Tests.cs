@@ -2238,4 +2238,13 @@ public class Tests
 
         Assert.That(ConfigurationSection.Compare(first, second).Patch().ToString(), Is.EqualTo("  interface Gi0/1\n<  no speed 10\n  interface Gi0/1\n>  speed 100\n> vlan 10\n>  name test\n".Replace("\n", Environment.NewLine)));
     }
+
+    [Test(Description = "Commands that only mark the end of a section cannot be removed")]
+    public void ComparePatch04()
+    {
+        var first = ConfigurationSection.Parse("hostname x\nrouter bgp 1\n address-family ipv4\n exit-address-family\nend\n");
+        var second = ConfigurationSection.Parse("hostname x\nrouter bgp 1\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Patch().Section.ToString(), Is.EqualTo("router bgp 1\n no address-family ipv4\n".Replace("\n", Environment.NewLine)));
+    }
 }

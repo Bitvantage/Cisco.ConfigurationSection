@@ -68,8 +68,6 @@ namespace Bitvantage.Cisco
         /// </summary>
         public ComparisionContext Patch()
         {
-            // BUG: if the line already starts with 'no' then what...
-            
             // select sections that are unique to the first ConfigurationSection
             // reverse the order
             var sections = Merged
@@ -83,6 +81,10 @@ namespace Bitvantage.Cisco
             var sectionHistory = new Dictionary<ConfigurationSection, ConfigurationSection>();
             foreach (var section in sections)
             {
+                var removalCommand = GetRemovalCommand(section);
+                if (removalCommand == null)
+                    continue;
+
                 // ensure that the context is correct by rendering parent nodes
                 var parent = result;
                 foreach (var ancestor in section.Ancestors())
@@ -100,12 +102,7 @@ namespace Bitvantage.Cisco
 
                 }
 
-                ConfigurationSection sectionToRemove;
-                if (section.Command.StartsWith("no ", StringComparison.Ordinal))
-                    sectionToRemove = parent.Add($"{section.Command[3..]}");
-                else
-                    sectionToRemove = parent.Add($"no {section.Command}");
-
+                var sectionToRemove = parent.Add(removalCommand);
                 matchTypes[sectionToRemove] = SectionMembership.First;
             }
 
@@ -138,6 +135,22 @@ namespace Bitvantage.Cisco
             return new ComparisionContext(result, matchTypes);
 
         }
+
+        /// <summary>
+        /// Gets the command that removes a <see cref="ConfigurationSection"/>
+        /// </summary>
+        /// <returns>The command, or null if there is nothing to remove</returns>
+        private string? GetRemovalCommand(ConfigurationSection section)
+        {
+            var command = section.Command;
+
+            // these mark the end of the configuration, a certificate, or a section such as an address family, and cannot be negated
+            if (command is "end" or "quit" || command.StartsWith("exit", StringComparison.Ordinal))
+                return null;
+
+            return command.StartsWith("no ", StringComparison.Ordinal) ? command[3..] : $"no {command}";
+        }
+
         private ComparisionContext GenerateDeltaSection(params SectionMembership[] mask)
         {
             // walk the merged ConfigurationSection
