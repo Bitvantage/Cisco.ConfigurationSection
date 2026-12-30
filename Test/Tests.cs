@@ -5,6 +5,7 @@
    Licensed under the MIT License. See LICENSE.md in the root of the repository for the full license text.
 */
 
+using System.Reflection;
 using Bitvantage.Cisco;
 
 namespace Test;
@@ -2428,5 +2429,15 @@ public class Tests
         configuration["interface Ethernet1/1"].Add("no shutdown");
 
         Assert.That(configuration.ToString(), Is.EqualTo(string.Join(Environment.NewLine, "interface Ethernet1/1", "   switchport", "   mtu 9216", "   no shutdown", "vlan 10", "")));
+    }
+
+    [TestCase("hostname router1\nvlan 10\n name Test\n", "Configuration of router1, top level commands: 2")]
+    [TestCase("vlan 10\n name Test\n", "Configuration, top level commands: 1")]
+    [TestCase("", "Configuration, top level commands: 0")]
+    public void DebugHelper01(string text, string expected)
+    {
+        var debugHelper = typeof(ConfigurationSection).GetProperty("DebugHelper", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        Assert.That(debugHelper.GetValue(ConfigurationSection.Parse(text)), Is.EqualTo(expected));
     }
 }

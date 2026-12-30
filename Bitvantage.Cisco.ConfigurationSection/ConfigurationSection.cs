@@ -110,10 +110,13 @@ public partial class ConfigurationSection : IList<ConfigurationSection>
     {
         get
         {
-            if (IsRoot)
-                return "<Root>";
+            if (!IsRoot)
+                return Command;
 
-            return Command;
+            var hostname = _children.Find(item => item.Command.StartsWith("hostname ", StringComparison.Ordinal))?.Command["hostname ".Length..];
+            var name = hostname == null ? "Configuration" : $"Configuration of {hostname}";
+
+            return $"{name}, top level commands: {_children.Count}";
         }
     }
 

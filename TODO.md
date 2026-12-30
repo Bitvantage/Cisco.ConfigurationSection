@@ -1,5 +1,4 @@
 # TODO
-* Need better helper text on the root object than '\<Root\>'
 * Option to remove or perhaps not remove '!' and '#' from the configuration section. Perhaps an options class or some sort of parse flags
 * When removing a node, return the node's parent
 * Make exceptions serializable
