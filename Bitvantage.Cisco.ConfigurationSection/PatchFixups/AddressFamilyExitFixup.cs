@@ -17,7 +17,7 @@ public class AddressFamilyExitFixup : PatchFixup
     public override void OnPatched(ComparisionContext patch)
     {
         // every address family ends with the same line, so the patch can have the line of an address family that it does not enter
-        foreach (var exit in patch.Section.Descendants().Where(section => section.Command == "exit-address-family").ToList())
+        foreach (var exit in patch.Section.Descendants().Where(section => section.Command == "exit-address-family" && section.Count == 0).ToList())
             if (!IsAddressFamily(exit.Parent!) && (exit.PreviousOrDefault() is not { } previousSection || !IsAddressFamily(previousSection)))
                 exit.RemoveSelf();
 

@@ -4351,4 +4351,10 @@ public class Tests
 
             """));
     }
+
+    [Test(Description = "Nothing is lost when a configuration is not indented correctly")]
+    public void PatchFixupAddressFamily03()
+    {
+        Assert.That(PatchWithFixups("", "a\nexit-address-family\n b\n").Section.ToString(), Is.EqualTo("a\nexit-address-family\n b\n".Replace("\n", Environment.NewLine)));
+    }
 }
