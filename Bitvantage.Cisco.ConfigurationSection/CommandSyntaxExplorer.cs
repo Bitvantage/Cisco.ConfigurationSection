@@ -87,8 +87,11 @@ public partial class CommandSyntaxExplorer
             var help = await _getHelp(current.Command.Length == 0 ? string.Empty : $"{current.Command} ", cancellationToken);
             var options = ParseHelp(help);
 
-            current.Syntax.IsComplete = options.Exists(option => option.Token == EndOfCommandToken);
-            current.Syntax.Children = options.FindAll(option => option.Token != EndOfCommandToken);
+            current.Syntax.IsComplete = options.Exists(IsEndOfCommand);
+            current.Syntax.Children = options.FindAll(option => !IsEndOfCommand(option));
+
+            // the device prints an error instead of any help when it does not accept the sample of a value
+            current.Syntax.IsTruncated = options.Count == 0;
 
             foreach (var option in current.Syntax.Children)
             {
@@ -143,6 +146,14 @@ public partial class CommandSyntaxExplorer
             _ when token.Contains('<') || token.Contains(' ') => null,
             _ => token
         };
+    }
+
+    /// <summary>
+    ///     Determines if the command can end here, which NX-OS writes in upper case
+    /// </summary>
+    private static bool IsEndOfCommand(CommandSyntax syntax)
+    {
+        return syntax.Token.Equals(EndOfCommandToken, StringComparison.OrdinalIgnoreCase);
     }
 
     private static List<CommandSyntax> ParseHelp(string help)

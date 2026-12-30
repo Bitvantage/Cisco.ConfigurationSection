@@ -3481,4 +3481,20 @@ public class Tests
         Assert.That(configuration.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
         Assert.That(newSection.Command, Is.EqualTo(replacement.Split('\n')[0]));
     }
+
+    [Test(Description = "NX-OS writes the end of a command in upper case")]
+    public async Task CommandSyntax03()
+    {
+        var explorer = new CommandSyntaxExplorer((_, _) => Task.FromResult("  <CR>\r\n"));
+
+        Assert.That((await explorer.ExploreAsync("shutdown")).GetCommands(), Is.EqualTo(new[] { "shutdown" }));
+    }
+
+    [Test(Description = "A command is not left out when the device does not accept the sample of a value")]
+    public async Task CommandSyntax04()
+    {
+        var explorer = new CommandSyntaxExplorer((command, _) => Task.FromResult(command == "interface GigabitEthernet " ? "  <0-9>  Interface number\r\n" : "% Unrecognized command\r\n"));
+
+        Assert.That((await explorer.ExploreAsync("interface GigabitEthernet")).GetCommands(), Is.EqualTo(new[] { "interface GigabitEthernet <0-9> ..." }));
+    }
 }

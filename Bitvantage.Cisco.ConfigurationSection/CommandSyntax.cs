@@ -25,7 +25,7 @@ public record CommandSyntax(string Token, string Description)
     public bool IsComplete { get; internal set; }
 
     /// <summary>
-    ///     True if there can be more syntax that was not explored, since a limit was reached or there is no sample for the value
+    ///     True if there can be more syntax that was not explored, since a limit was reached, there is no sample for the value, or the device did not accept the sample
     /// </summary>
     public bool IsTruncated { get; internal set; }
 
