@@ -4155,13 +4155,13 @@ public class Tests
         Assert.That(patch.AppliedFixups.Select(item => item.ToString()), Is.EqualTo(new[] { @"Test: \a\b added again because of \x", @"Test: \d added again because of \x" }));
     }
 
-    [TestCase("ip sla 1\n icmp-echo 10.0.0.1\n frequency 10\n", "ip sla 1\n icmp-echo 10.0.0.1\n frequency 20\n", "ip sla 1\n no frequency 10\nno ip sla 1\nip sla 1\n icmp-echo 10.0.0.1\n frequency 20\n", Description = "A section that cannot be changed")]
+    [TestCase("test 1\n a\n b 10\n", "test 1\n a\n b 20\n", "test 1\n no b 10\nno test 1\ntest 1\n a\n b 20\n", Description = "A section that cannot be changed")]
     [TestCase("policy-map A\n class B\n  police 1\n class C\n  police 1\n class class-default\n  police 1\n", "policy-map A\n class B\n  police 2\n class C\n  police 1\n class class-default\n  police 1\n", "policy-map A\n no class C\n class B\n  no police 1\n no class B\npolicy-map A\n class B\n  police 2\n class C\n  police 1\n", Description = "The sections after it stay after it")]
     public void PatchFixupRecreate01(string first, string second, string expected)
     {
         var fixup = new TestPatchFixup(removed =>
         {
-            if (removed.ParentCommand is "ip sla 1" or "class B")
+            if (removed.ParentCommand is "test 1" or "class B")
                 removed.Recreate(removed.Section.Parent!);
         });
 
@@ -4454,5 +4454,26 @@ public class Tests
     {
         // the device reads everything after 'no key-string' and 'no http-raw-request' as text
         Assert.That(PatchWithFixups(first, second).Section.ToString(), Is.EqualTo(expected.Replace("\n", Environment.NewLine)));
+    }
+
+    [Test(Description = "A scheduled operation cannot be changed, and its schedule is removed together with it")]
+    public void PatchFixupIpSla01()
+    {
+        const string other = "ip sla 10\n icmp-echo 10.0.0.2\nip sla schedule 10 life forever start-time now\n";
+        const string first = $"ip sla 1\n icmp-echo 10.0.0.1\n  frequency 10\nip sla schedule 1 life forever start-time now\n{other}ip sla reaction-configuration 1 react timeout threshold-type immediate\n";
+
+        Assert.That(PatchWithFixups(first, first.Replace("frequency 10", "frequency 20")).Section.ToString(), Is.EqualTo("""
+            no ip sla 1
+            ip sla 1
+             icmp-echo 10.0.0.1
+              frequency 20
+            ip sla schedule 1 life forever start-time now
+            ip sla reaction-configuration 1 react timeout threshold-type immediate
+
+            """));
+
+        // the schedule can be changed on its own, and nothing is added again when the operation is removed
+        Assert.That(PatchWithFixups(first, first.Replace("schedule 1 life forever", "schedule 1 life 60")).Section.ToString(), Is.EqualTo("no ip sla schedule 1 life forever start-time now\nip sla schedule 1 life 60 start-time now\n".Replace("\n", Environment.NewLine)));
+        Assert.That(PatchWithFixups(first, other).Section.ToString(), Is.EqualTo("no ip sla reaction-configuration 1 react timeout threshold-type immediate\nno ip sla schedule 1 life forever start-time now\nno ip sla 1\n".Replace("\n", Environment.NewLine)));
     }
 }

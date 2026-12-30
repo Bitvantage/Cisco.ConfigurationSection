@@ -25,6 +25,7 @@ public static class PatchFixups
         new AllowedVlanFixup(),
         new BgpNeighborFixup(),
         new VrfForwardingFixup(),
+        new IpSlaFixup(),
         new AddressFamilyExitFixup()
     ];
 }
