@@ -12,4 +12,8 @@
 * Add XML comments to the public types and members
 * Add code comments where the intent is not obvious
 * Ensure variable and method names are descriptive
+* Brainstorm a fixup interface before any of the fixup items are built
+    * Devices sometimes generate a mangled configuration, such as a command at the wrong indent level
+    * The device still accepts the command the normal way, and its real configuration is not affected
+    * User supplied code needs a way to hook onto the parser, inspect what is read, and alter it
 * Bump the version
