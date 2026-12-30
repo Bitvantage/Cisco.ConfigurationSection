@@ -15,7 +15,7 @@
 		<FileVersion>2.0.0</FileVersion>
 		<AssemblyVersion>2.0.0</AssemblyVersion>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+		<PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
 		<Description>Facilitate parsing configuration files from Cisco routers and switches into a document object model (DOM) enabling network administrators and developers to easily read, query, and modify the structured data from Cisco device configurations</Description>
 		<Copyright>Copyright © Michael Crino 2024</Copyright>
 		<RepositoryUrl>https://github.com/Bitvantage/Cisco.ConfigurationSection.git</RepositoryUrl>
