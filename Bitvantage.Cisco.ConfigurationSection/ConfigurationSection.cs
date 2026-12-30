@@ -1153,6 +1153,10 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
     private record SectionText(int IndentionLevel, ConfigurationSection Section);
 
+    /// <summary>
+    ///     Compares two configurations.
+    ///     The order of the commands is ignored, except for the entries of access lists and the classes of policy maps, which a device evaluates in order.
+    /// </summary>
     public static ComparisionResult Compare(ConfigurationSection first, ConfigurationSection second)
     {
         var mergedSection = new ConfigurationSection();
@@ -1176,31 +1180,41 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         while (parents.TryDequeue(out var parent))
         {
-            ConfigurationSection? previousSection = null;
+            var sourceSections = GetCommands(parent.Source).ToList();
+            var matchingSections = FindMatchingSections(sourceSections, parent.Destination);
 
-            foreach (var sourceSection in GetCommands(parent.Source))
+            ConfigurationSection? previousSection = null;
+            var previousGroupSections = new Dictionary<string, ConfigurationSection>();
+
+            for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
             {
-                // find the matching section
-                // a line can be repeated, so skip the sections that were already matched to an earlier line
-                var destinationSection = parent
-                    .Destination
-                    ._children
-                    .Find(item => item.Line == sourceSection.Line && !matchTypes[item].HasFlag(SectionMembership.Second));
+                var sourceSection = sourceSections[sourceIndex];
+                var destinationSection = matchingSections[sourceIndex];
+                var group = OrderedCommands.GetGroup(sourceSection);
 
                 if (destinationSection != null)
                     matchTypes[destinationSection] = SectionMembership.First | SectionMembership.Second;
                 else
                 {
                     // there was no matching section, add the new section after the section that it follows in the second configuration section
-                    destinationSection = previousSection == null
-                        ? parent.Destination.Add(sourceSection.Line!)
-                        : previousSection.AddAfterSelf(sourceSection.Line!);
+                    // when the order matters, that is the section that it follows in its group, or the start of the group if it is the first one
+                    if (group != null && previousGroupSections.TryGetValue(group, out var previousGroupSection))
+                        destinationSection = previousGroupSection.AddAfterSelf(sourceSection.Line!);
+                    else if (group != null && parent.Destination._children.Find(item => OrderedCommands.GetGroup(item) == group) is { } firstGroupSection)
+                        destinationSection = firstGroupSection.AddBeforeSelf(sourceSection.Line!);
+                    else if (previousSection != null)
+                        destinationSection = previousSection.AddAfterSelf(sourceSection.Line!);
+                    else
+                        destinationSection = parent.Destination.Add(sourceSection.Line!);
 
                     matchTypes[destinationSection] = SectionMembership.Second;
                 }
 
                 parents.Enqueue((sourceSection, destinationSection));
                 previousSection = destinationSection;
+
+                if (group != null)
+                    previousGroupSections[group] = destinationSection;
             }
         }
 
@@ -1211,5 +1225,88 @@ public class ConfigurationSection : IList<ConfigurationSection>
         {
             return section._children.Where(item => !item.Command.StartsWith('!'));
         }
+    }
+    /// <summary>
+    ///     Finds the child of the destination that matches each of the source sections
+    /// </summary>
+    /// <returns>The matching section for each source section, or null if there is not one</returns>
+    private static ConfigurationSection?[] FindMatchingSections(List<ConfigurationSection> sourceSections, ConfigurationSection destination)
+    {
+        var matchingIndexes = new int[sourceSections.Count];
+        var matchedIndexes = new HashSet<int>();
+
+        for (var sourceIndex = 0; sourceIndex < sourceSections.Count; sourceIndex++)
+        {
+            // a line can be repeated, so skip the sections that were already matched to an earlier line
+            var line = sourceSections[sourceIndex].Line;
+            var matchingIndex = destination._children.FindIndex(item => item.Line == line);
+            while (matchingIndex >= 0 && matchedIndexes.Contains(matchingIndex))
+                matchingIndex = destination._children.FindIndex(matchingIndex + 1, item => item.Line == line);
+
+            matchingIndexes[sourceIndex] = matchingIndex;
+
+            if (matchingIndex >= 0)
+                matchedIndexes.Add(matchingIndex);
+        }
+
+        // when the order matters, a section that moved is not a match
+        var orderedGroups = Enumerable.Range(0, sourceSections.Count)
+            .Where(sourceIndex => matchingIndexes[sourceIndex] >= 0)
+            .GroupBy(sourceIndex => OrderedCommands.GetGroup(sourceSections[sourceIndex]))
+            .Where(group => group.Key != null);
+
+        foreach (var group in orderedGroups)
+        {
+            var sourceIndexes = group.ToList();
+            var sectionsInOrder = FindLongestIncreasingSubsequence(sourceIndexes.ConvertAll(sourceIndex => matchingIndexes[sourceIndex]));
+
+            for (var groupIndex = 0; groupIndex < sourceIndexes.Count; groupIndex++)
+                if (!sectionsInOrder[groupIndex])
+                    matchingIndexes[sourceIndexes[groupIndex]] = -1;
+        }
+
+        return Array.ConvertAll(matchingIndexes, matchingIndex => matchingIndex >= 0 ? destination._children[matchingIndex] : null);
+    }
+
+    /// <summary>
+    ///     Finds the fewest values that need to be skipped so that the remaining values are in increasing order
+    /// </summary>
+    /// <returns>True for each value that is part of the subsequence, false if it has to be skipped</returns>
+    private static bool[] FindLongestIncreasingSubsequence(List<int> values)
+    {
+        // the index of the smallest value that ends a subsequence of each length
+        var lastIndexes = new List<int>();
+        var previousIndexes = new int[values.Count];
+
+        for (var index = 0; index < values.Count; index++)
+        {
+            var low = 0;
+            var high = lastIndexes.Count;
+
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+
+                if (values[lastIndexes[middle]] < values[index])
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+
+            previousIndexes[index] = low > 0 ? lastIndexes[low - 1] : -1;
+
+            if (low == lastIndexes.Count)
+                lastIndexes.Add(index);
+            else
+                lastIndexes[low] = index;
+        }
+
+        // walk back from the end of the longest subsequence
+        var isIncluded = new bool[values.Count];
+
+        for (var index = lastIndexes.Count > 0 ? lastIndexes[^1] : -1; index >= 0; index = previousIndexes[index])
+            isIncluded[index] = true;
+
+        return isIncluded;
     }
 }

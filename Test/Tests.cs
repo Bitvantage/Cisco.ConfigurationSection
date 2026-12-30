@@ -2191,4 +2191,42 @@ public class Tests
         Assert.That(addedToEmpty.CommonToBoth().Section, Is.Empty);
         Assert.That(addedToEmpty.Merged.Section.Descendants().Select(item => item.Line), Is.EqualTo(second.Descendants().Select(item => item.Line).Where(item => item != "!")));
     }
+
+    [Test(Description = "The order of access list entries matters")]
+    public void CompareOrder01()
+    {
+        var first = ConfigurationSection.Parse("ip access-list extended TEST\n permit tcp any any\n deny ip any any\naccess-list 10 permit 10.0.0.1\naccess-list 10 deny any\n");
+        var second = ConfigurationSection.Parse("ip access-list extended TEST\n deny ip any any\n permit tcp any any\naccess-list 10 deny any\naccess-list 10 permit 10.0.0.1\n");
+
+        var comparisionResult = ConfigurationSection.Compare(first, second);
+
+        // one of the two entries moved, the other one stayed
+        Assert.That(comparisionResult.UniqueToFirst().Section.Descendants().Count(), Is.EqualTo(3));
+        Assert.That(comparisionResult.UniqueToSecond().Section.Descendants().Count(), Is.EqualTo(3));
+
+        // the merged entries are in the order of the second configuration when the entries that are only in the first are left out
+        var merged = comparisionResult.Merged;
+        var secondEntries = merged.Section.Descendants().Where(item => merged.SectionMatch[item].HasFlag(SectionMembership.Second)).Select(item => item.Line);
+        Assert.That(secondEntries, Is.EqualTo(second.Descendants().Select(item => item.Line)));
+
+        Assert.That(ConfigurationSection.Compare(first, first).Differences().Section, Is.Empty);
+    }
+
+    [Test(Description = "A new first entry is shown before the existing entries")]
+    public void CompareOrder02()
+    {
+        var first = ConfigurationSection.Parse("ip access-list extended TEST\n permit ip any any\n");
+        var second = ConfigurationSection.Parse("ip access-list extended TEST\n deny tcp any any\n permit ip any any\n");
+
+        Assert.That(ConfigurationSection.Compare(first, second).Merged.ToString(), Is.EqualTo("  ip access-list extended TEST\n>  deny tcp any any\n   permit ip any any\n".Replace("\n", Environment.NewLine)));
+    }
+
+    [TestCase("hostname x\nvlan 10\nvlan 20\n", "vlan 20\nvlan 10\nhostname x\n")]
+    [TestCase("interface Gi0/1\n speed 100\n duplex full\n", "interface Gi0/1\n duplex full\n speed 100\n")]
+    [TestCase("ip access-list TEST\n  10 permit tcp any any\n  20 deny ip any any\n", "ip access-list TEST\n  20 deny ip any any\n  10 permit tcp any any\n")]
+    public void CompareOrder03(string first, string second)
+    {
+        // the order of everything else does not matter, including entries that are ordered by a sequence number
+        Assert.That(ConfigurationSection.Compare(ConfigurationSection.Parse(first), ConfigurationSection.Parse(second)).Differences().Section, Is.Empty);
+    }
 }
