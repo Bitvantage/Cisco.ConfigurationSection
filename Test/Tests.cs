@@ -1767,4 +1767,25 @@ public class Tests
 
         Assert.That(configuration.Children().Select(item => item.Command), Is.EqualTo(new[] { "!", "version 15.2" }));
     }
+
+    [Test(Description = "A line can be indented less than the previous line and still belong to the same parent")]
+    public void ParseIndention01()
+    {
+        var configuration = ConfigurationSection.Parse("""
+            class-map match-any VOICE
+              description voice
+             match dscp ef
+            !
+            hostname x
+            """);
+
+        Assert.That(configuration.Descendants().Select(item => item.Path), Is.EqualTo(new[]
+        {
+            @"\class-map match-any VOICE",
+            @"\class-map match-any VOICE\description voice",
+            @"\class-map match-any VOICE\match dscp ef",
+            @"\!",
+            @"\hostname x"
+        }));
+    }
 }

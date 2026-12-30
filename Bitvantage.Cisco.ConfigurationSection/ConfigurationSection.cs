@@ -657,10 +657,9 @@ public class ConfigurationSection : IList<ConfigurationSection>
 
         var lineMatches = LineRegex.Matches(configuration);
 
-        var stack = new Stack<SectionText>();
-        stack.Push(new SectionText(0, root));
-
-        var previousNode = new SectionText(0, root);
+        // the root is indented less than any line, so it is never closed
+        var openSections = new Stack<SectionText>();
+        openSections.Push(new SectionText(-1, root));
 
         var configState = ConfigState.Start;
         var lineNumber = 0;
@@ -743,32 +742,20 @@ public class ConfigurationSection : IList<ConfigurationSection>
             if (string.IsNullOrWhiteSpace(line))
                 goto readNextLine;
 
-            // a child of the current node
-            // add a new indention level
             if (currentIndentionLevel > previousIndentionLevel)
-            {
-                stack.Push(new SectionText(previousIndentionLevel, previousNode.Section));
                 additionalIndentations = currentIndentionLevel - previousIndentionLevel - 1;
-            }
-            // a child of a parent node
-            // revert to a previous indention level
-            else if (currentIndentionLevel < previousIndentionLevel)
-            {
-                do
-                {
-                    previousNode = stack.Pop();
-                } while (previousNode.IndentionLevel > currentIndentionLevel);
-            }
 
             previousIndentionLevel = currentIndentionLevel;
 
-            var parentSection = stack.Peek().Section;
+            // the parent is the closest open section that is indented less than this line
+            while (openSections.Peek().IndentionLevel >= currentIndentionLevel)
+                openSections.Pop();
 
-            parentSection._children.Add(new ConfigurationSection(parentSection, line, additionalIndentations));
+            var parentSection = openSections.Peek().Section;
+            var newSection = new ConfigurationSection(parentSection, line, additionalIndentations);
 
-            var childNode = new SectionText(currentIndentionLevel, stack.Peek().Section.Children().Last());
-
-            previousNode = childNode;
+            parentSection._children.Add(newSection);
+            openSections.Push(new SectionText(currentIndentionLevel, newSection));
 
             if (currentIndentionLevel == 0 && line == "end")
             {
